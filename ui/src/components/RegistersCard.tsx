@@ -6,6 +6,7 @@ import { BASE_LABELS, type Base, type Cell, type Endian, FORMAT_OPTIONS, formatA
 import { shortcut } from '../platform';
 import { ChartView } from './ChartView';
 import { Icon } from './Icon';
+import { InfoButton } from './InfoButton';
 import { Popup, popupBelow } from './Popup';
 import { Segmented } from './Segmented';
 
@@ -306,9 +307,7 @@ export function RegistersCard() {
             { value: 'chart', label: t('registers.chart'), title: write() ? t('registers.chartForReads') : t('registers.chartView', { key: shortcut('G') }) },
           ]}
         />
-        <span class="context">
-          {t('registers.context', { n: app.quantity(), bits: app.spec().bits })}
-        </span>
+        <InfoButton text={t('registers.context', { n: app.quantity(), bits: app.spec().bits })} />
         <span class="spacer" />
         <button class="btn primary" classList={{ loading: app.busy() && !app.scanning() }} type="button" disabled={disabled()} onClick={app.readWrite}>
           <Icon name={write() ? 'pencil' : 'play'} />

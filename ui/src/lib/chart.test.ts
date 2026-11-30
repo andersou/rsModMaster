@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyChart, fillSample, freeSlot, laneValue, lastValue, MAX_ROWS, pushSample, resetColumn } from './chart';
+import { emptyChart, fillSample, freeSlot, laneValue, lastValue, MAX_ROWS, pushSample, resetColumn, smoothColumn } from './chart';
 import { buildRows, type Grid, parseNumber } from './registers';
 
 describe('histórico do gráfico', () => {
@@ -47,6 +47,24 @@ describe('histórico do gráfico', () => {
     expect(lastValue([1, 2, null])).toBe(2);
     expect(lastValue([null])).toBeNull();
     expect([laneValue(2, 1), laneValue(2, 0), laneValue(0, null)]).toEqual([2.8, 2, null]);
+  });
+});
+
+describe('suavização do traçado', () => {
+  it('transforma patamares curtos em rampa sem modificar as amostras', () => {
+    const readings = [0, 0, 0, 100, 100, 100, 200, 200, 200];
+    const line = smoothColumn(readings);
+    expect(line.every((v, i) => i === 0 || v! > line[i - 1]!)).toBe(true);
+    expect(line[4]).toBeCloseTo(100);
+    expect(readings).toEqual([0, 0, 0, 100, 100, 100, 200, 200, 200]);
+  });
+
+  it('preserva lacunas, níveis constantes e segmentos com só um ou dois pontos', () => {
+    const readings = [null, 25, 25, 25, null, 90, null, -10, 10, null];
+    const line = smoothColumn(readings);
+    for (const i of [1, 2, 3]) expect(line[i]).toBeCloseTo(25);
+    expect(line.slice(4)).toEqual(readings.slice(4));
+    expect(line[0]).toBeNull();
   });
 });
 

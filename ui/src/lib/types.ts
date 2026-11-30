@@ -10,6 +10,7 @@ export interface Msg {
 export interface Settings {
   tcpPort: string;
   slaveIp: string;
+  tcpTimeoutMs: string;
   serialDev: string;
   serialPort: string;
   serialPortName: string;
@@ -18,9 +19,9 @@ export interface Settings {
   stopBits: string;
   parity: string;
   rts: string;
+  rtuTimeoutMs: string;
   maxNoOfLines: string;
   baseAddr: string;
-  timeOut: string;
   loggingLevel: number;
   /** 0 = RTU, 1 = TCP */
   modbusMode: number;

@@ -1,16 +1,26 @@
-import { createEffect, type JSX, onCleanup, onMount, splitProps } from 'solid-js';
+import { createEffect, type JSX, onCleanup, onMount, Show, splitProps } from 'solid-js';
 import { Icon } from './Icon';
 
 /** Rótulo + campo de texto do design system. */
 export function TextField(
-  props: { label: string; invalid?: boolean; error?: string; class?: string } & JSX.InputHTMLAttributes<HTMLInputElement>,
+  props: { label: string; invalid?: boolean; error?: string; hint?: string; class?: string } & JSX.InputHTMLAttributes<HTMLInputElement>,
 ) {
-  const [own, input] = splitProps(props, ['label', 'invalid', 'error', 'class']);
+  const [own, input] = splitProps(props, ['label', 'invalid', 'error', 'hint', 'class']);
   return (
     <label class={own.class ? `field ${own.class}` : 'field'} title={own.error}>
-      <span class="label">{own.label}</span>
+      <Show when={own.hint} fallback={<span class="label">{own.label}</span>}>
+        {(hint) => (
+          <span class="label-row">
+            <span class="label">{own.label}</span>
+            <span class="field-hint" aria-hidden="true">
+              <Icon name="info" />
+              <span class="field-tooltip">{hint()}</span>
+            </span>
+          </span>
+        )}
+      </Show>
       <span class="input" classList={{ invalid: own.invalid || Boolean(own.error) }}>
-        <input spellcheck={false} autocomplete="off" aria-invalid={own.invalid || Boolean(own.error)} {...input} />
+        <input spellcheck={false} autocomplete="off" aria-invalid={own.invalid || Boolean(own.error)} aria-description={own.hint} {...input} />
       </span>
     </label>
   );

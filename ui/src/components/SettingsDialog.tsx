@@ -14,13 +14,17 @@ import { Segmented } from './Segmented';
 
 type Tab = 'rtu' | 'tcp' | 'general';
 const TABS = ['rtu', 'tcp', 'general'] as const;
-const OTHER = '\u0000other';
+// O valor da opção precisa sobreviver ao select nativo sem colidir com nomes de portas.
+const OTHER = 'other';
+const PORT_PREFIX = 'port:';
 const RTS_MODES = ['None', 'Disable', 'Enable'];
 const isWindows = navigator.userAgent.includes('Windows');
 const BAUDS = ['1200', '2400', '4800', '9600', '19200', '38400', '57600', '115200'];
 type Draft = Pick<
   Settings,
-  'serialPortName' | 'baud' | 'dataBits' | 'stopBits' | 'parity' | 'rts' | 'slaveIp' | 'tcpPort' | 'timeOut' | 'maxNoOfLines' | 'baseAddr' | 'floatEndian'
+  | 'serialPortName' | 'baud' | 'dataBits' | 'stopBits' | 'parity' | 'rts' | 'rtuTimeoutMs'
+  | 'slaveIp' | 'tcpPort' | 'tcpTimeoutMs'
+  | 'maxNoOfLines' | 'baseAddr' | 'floatEndian'
 >;
 const digits = (text: string) => /^\d+$/.test(text.trim());
 
@@ -36,9 +40,10 @@ export function SettingsDialog() {
       stopBits: s.stopBits,
       parity: s.parity,
       rts: s.rts,
+      rtuTimeoutMs: s.rtuTimeoutMs,
       slaveIp: s.slaveIp,
       tcpPort: s.tcpPort,
-      timeOut: s.timeOut,
+      tcpTimeoutMs: s.tcpTimeoutMs,
       maxNoOfLines: s.maxNoOfLines,
       baseAddr: s.baseAddr,
       floatEndian: s.floatEndian,
@@ -62,13 +67,14 @@ export function SettingsDialog() {
   const portMissing = () => !customPort() && !ports().includes(draft.serialPortName);
   const pickPort = (value: string) => {
     setCustomPort(value === OTHER);
-    if (value !== OTHER) setDraft('serialPortName', value);
+    if (value !== OTHER) setDraft('serialPortName', value.slice(PORT_PREFIX.length));
   };
   const invalid = {
     baud: () => !digits(draft.baud),
     ip: () => !validIp(draft.slaveIp),
     port: () => !validPort(draft.tcpPort),
-    timeOut: () => !digits(draft.timeOut),
+    rtuTimeout: () => !digits(draft.rtuTimeoutMs),
+    tcpTimeout: () => !digits(draft.tcpTimeoutMs),
     lines: () => !digits(draft.maxNoOfLines),
     baseAddr: () => !digits(draft.baseAddr),
   };
@@ -95,10 +101,10 @@ export function SettingsDialog() {
         <Show when={tab() === 'rtu'}>
           <div class="form-grid">
             <div class="port-row">
-              <SelectField label={t('settings.serialPort')} class="grow" value={customPort() ? OTHER : draft.serialPortName} onChange={(e) => pickPort(e.currentTarget.value)}>
-                <For each={ports()}>{(port) => <option value={port}>{port}</option>}</For>
+              <SelectField label={t('settings.serialPort')} class="grow" value={customPort() ? OTHER : PORT_PREFIX + draft.serialPortName} onChange={(e) => pickPort(e.currentTarget.value)}>
+                <For each={ports()}>{(port) => <option value={PORT_PREFIX + port}>{port}</option>}</For>
                 <Show when={portMissing()}>
-                  <option value={draft.serialPortName}>{t('settings.notFound', { port: draft.serialPortName })}</option>
+                  <option value={PORT_PREFIX + draft.serialPortName}>{t('settings.notFound', { port: draft.serialPortName })}</option>
                 </Show>
                 <option value={OTHER}>{t('settings.other')}</option>
               </SelectField>
@@ -109,7 +115,6 @@ export function SettingsDialog() {
             <Show when={customPort()}>
               <TextField
                 label={t('settings.portName')}
-                class="wide"
                 placeholder={isWindows ? 'COM3' : '/dev/ttyUSB0'}
                 value={draft.serialPortName}
                 onInput={(e) => setDraft('serialPortName', e.currentTarget.value)}
@@ -136,22 +141,18 @@ export function SettingsDialog() {
             <SelectField label={t('settings.rts')} value={draft.rts} onChange={(e) => setDraft('rts', e.currentTarget.value)}>
               <For each={rtsModes()}>{(mode) => <option value={mode}>{tk(`settings.rts${mode}`) ?? mode}</option>}</For>
             </SelectField>
+            <TextField label={t('settings.timeout')} hint={t('settings.timeoutHint')} invalid={invalid.rtuTimeout()} value={draft.rtuTimeoutMs} onInput={(e) => setDraft('rtuTimeoutMs', e.currentTarget.value)} />
           </div>
         </Show>
         <Show when={tab() === 'tcp'}>
           <div class="form-grid">
             <TextField label={t('settings.slaveIp')} invalid={invalid.ip()} value={draft.slaveIp} onInput={(e) => setDraft('slaveIp', e.currentTarget.value)} />
             <TextField label={t('settings.tcpPort')} invalid={invalid.port()} value={draft.tcpPort} onInput={(e) => setDraft('tcpPort', e.currentTarget.value)} />
+            <TextField label={t('settings.timeout')} hint={t('settings.timeoutHint')} invalid={invalid.tcpTimeout()} value={draft.tcpTimeoutMs} onInput={(e) => setDraft('tcpTimeoutMs', e.currentTarget.value)} />
           </div>
         </Show>
         <Show when={tab() === 'general'}>
           <div class="form-grid">
-            <TextField
-              label={t('settings.timeout')}
-              invalid={invalid.timeOut()}
-              value={draft.timeOut}
-              onInput={(e) => setDraft('timeOut', e.currentTarget.value)}
-            />
             <TextField
               label={t('settings.maxLines')}
               invalid={invalid.lines()}
@@ -163,7 +164,6 @@ export function SettingsDialog() {
               <For each={ENDIAN_LABELS}>{(label, i) => <option value={i()}>{label}</option>}</For>
             </SelectField>
           </div>
-          <p class="muted hint-text">{t('settings.timeoutHint')}</p>
           <label class="check">
             <input type="checkbox" checked={checkUpdates()} onChange={(e) => setCheckUpdates(e.currentTarget.checked)} />
             {t('settings.checkUpdates')}

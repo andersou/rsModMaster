@@ -2,12 +2,13 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Sh
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { app } from '../appStore';
-import { laneValue, lastValue, WINDOWS, type WindowKey } from '../lib/chart';
+import { laneValue, lastValue, smoothColumn, WINDOWS, type WindowKey } from '../lib/chart';
 import { t } from '../i18n';
 import { formatFloat } from '../lib/registers';
 import { localIso } from '../lib/time';
 import { theme } from '../theme';
 import { Icon } from './Icon';
+import { InfoButton } from './InfoButton';
 import { Segmented } from './Segmented';
 
 interface Series {
@@ -38,14 +39,19 @@ export function ChartView() {
 
   const columns = (): uPlot.AlignedData => {
     const { t, cols } = app.chart;
+    const discrete = bits();
+    const smooth = !discrete && app.chartSmooth();
     const ys = series().map((s, lane) => {
-      const col = cols.get(s.address) ?? new Array<number | null>(t.length).fill(null);
-      return bits() ? col.map((v) => laneValue(lane, v)) : col;
+      const col = cols.get(s.address);
+      if (!col) return new Array<number | null>(t.length).fill(null);
+      if (discrete) return col.map((v) => laneValue(lane, v));
+      return smooth ? smoothColumn(col) : col;
     });
     return [t, ...ys] as uPlot.AlignedData;
   };
 
-  const create = () => {
+  const create = (keepZoom = false) => {
+    const zoom = keepZoom && !live() ? plot?.scales.x : undefined;
     plot?.destroy();
     plot = undefined;
     if (!series().length) return;
@@ -57,6 +63,8 @@ export function ChartView() {
       ticks: { stroke: token('--border'), width: 1 },
       font: '11px ui-monospace, Menlo, Consolas, monospace',
     };
+    const smooth = !bits() && app.chartSmooth();
+    const paths = bits() ? uPlot.paths.stepped?.({ align: 1 }) : smooth ? uPlot.paths.spline?.() : undefined;
     const lanes = series().length;
     plot = new uPlot(
       {
@@ -75,7 +83,15 @@ export function ChartView() {
               return max - min < ms ? [min, min + ms] : [max - ms, max];
             },
           },
-          y: bits() ? { range: () => [-0.2, Math.max(lanes, 1)] } : { auto: true },
+          y: bits()
+            ? { range: () => [-0.2, Math.max(lanes, 1)] }
+            : {
+                range: (_u, min, max) => {
+                  if (min == null || max == null) return [null, null];
+                  const zero = app.chartZero();
+                  return uPlot.rangeNum(zero ? Math.min(min, 0) : min, zero ? Math.max(max, 0) : max, 0.1, true);
+                },
+              },
         },
         axes: [
           axis,
@@ -91,7 +107,9 @@ export function ChartView() {
             width: 1.5,
             show: !hidden().has(s.address),
             points: { show: false },
-            paths: bits() ? uPlot.paths.stepped?.({ align: 1 }) : undefined,
+            // A spline precisa distinguir amostras que caem no mesmo pixel.
+            pxAlign: !smooth,
+            paths,
           })),
         ],
         hooks: {
@@ -112,21 +130,29 @@ export function ChartView() {
       columns(),
       host,
     );
+    if (zoom?.min != null && zoom.max != null) plot.setScale('x', { min: zoom.min, max: zoom.max });
   };
 
   // recria com outras séries, bobinas ou outro tema (as cores vêm dos tokens)
   createEffect(on([series, bits, theme], () => queueMicrotask(create)));
+  createEffect(on(app.chartSmooth, () => create(true), { defer: true }));
 
   let frame = 0;
   const redraw = () => {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      plot?.setData(columns(), live());
+      if (plot) {
+        const following = live();
+        plot.setData(columns(), following);
+        // Com a escala X fixa, setData não agenda o redesenho dos caminhos.
+        if (!following) plot.redraw();
+      }
       setDrawn((n) => n + 1);
     });
   };
   createEffect(on(app.chartVersion, redraw, { defer: true }));
+  createEffect(on(app.chartZero, () => plot?.redraw(true, true), { defer: true }));
   createEffect(
     on(
       app.chartWindow,
@@ -178,13 +204,13 @@ export function ChartView() {
     <div class="chart-view">
       <div class="chart-toolbar">
         <Segmented label={t('chart.window')} value={app.chartWindow()} options={windowOptions()} onChange={(w) => app.setChartWindow(w as WindowKey)} />
+        <InfoButton text={live() ? t('chart.dragToZoom') : t('chart.paused')} />
         <Show when={!live()}>
           <button class="btn small" type="button" title={t('chart.followLatest')} onClick={goLive}>
             <Icon name="play" />
             {t('chart.live')}
           </button>
         </Show>
-        <span class="context">{live() ? t('chart.dragToZoom') : t('chart.paused')}</span>
       </div>
       <div class="chart-body">
         <div class="chart-plot" ref={host}>
@@ -221,6 +247,18 @@ export function ChartView() {
                 )}
               </For>
             </ul>
+            <Show when={!bits()}>
+              <div class="chart-options">
+                <label class="check">
+                  <input type="checkbox" checked={app.chartSmooth()} onChange={(e) => app.setChartSmooth(e.currentTarget.checked)} />
+                  {t('chart.smoothLines')}
+                </label>
+                <label class="check">
+                  <input type="checkbox" checked={app.chartZero()} onChange={(e) => app.setChartZero(e.currentTarget.checked)} />
+                  {t('chart.zeroBaseline')}
+                </label>
+              </div>
+            </Show>
           </div>
         </Show>
       </div>

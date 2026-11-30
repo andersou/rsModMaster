@@ -4,6 +4,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod window_size;
+
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -477,6 +479,7 @@ fn main() {
             delete_converter,
             open_converters_dir
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start the window");
+        .build(tauri::generate_context!())
+        .expect("failed to start the window")
+        .run(window_size::events());
 }

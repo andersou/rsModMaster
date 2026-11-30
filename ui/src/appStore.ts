@@ -89,10 +89,14 @@ const [chartVersion, setChartVersion] = createSignal(0);
 const bumpChart = () => setChartVersion((v) => v + 1);
 const [view, setView] = createSignal<'table' | 'chart'>('table');
 const WINDOW_KEY = 'rsmodmaster.chartWindow';
+const ZERO_KEY = 'rsmodmaster.chartZero';
+const SMOOTH_KEY = 'rsmodmaster.chartSmooth';
 const storedWindow = localStorage.getItem(WINDOW_KEY);
 const [chartWindow, setChartWindowSignal] = createSignal<WindowKey>(
   WINDOWS.some((w) => w.value === storedWindow) ? (storedWindow as WindowKey) : '2m',
 );
+const [chartZero, setChartZeroSignal] = createSignal(localStorage.getItem(ZERO_KEY) === 'true');
+const [chartSmooth, setChartSmoothSignal] = createSignal(localStorage.getItem(SMOOTH_KEY) === 'true');
 function clearChart() {
   chart.t.length = 0;
   chart.cols.clear();
@@ -509,9 +513,8 @@ export const app = {
         setConnected(null);
         return;
       }
-      const timeoutMs = settings.timeOut;
       if (form.mode === 'TCP') {
-        await api.connectTcp({ ip: settings.slaveIp, port: settings.tcpPort, timeoutMs });
+        await api.connectTcp({ ip: settings.slaveIp, port: settings.tcpPort, timeoutMs: settings.tcpTimeoutMs });
         toast(t('store.connectedTcp', { target: `${settings.slaveIp}:${settings.tcpPort}` }));
       } else {
         await api.connectRtu({
@@ -521,7 +524,7 @@ export const app = {
           dataBits: int(settings.dataBits, 8),
           stopBits: int(settings.stopBits, 1),
           rts: settings.rts,
-          timeoutMs,
+          timeoutMs: settings.rtuTimeoutMs,
         });
         toast(t('store.connectedRtu', { port: settings.serialPortName, baud: settings.baud }));
       }
@@ -570,6 +573,16 @@ export const app = {
   setChartWindow(value: WindowKey) {
     localStorage.setItem(WINDOW_KEY, value);
     setChartWindowSignal(value);
+  },
+  chartZero,
+  setChartZero(value: boolean) {
+    localStorage.setItem(ZERO_KEY, String(value));
+    setChartZeroSignal(value);
+  },
+  chartSmooth,
+  setChartSmooth(value: boolean) {
+    localStorage.setItem(SMOOTH_KEY, String(value));
+    setChartSmoothSignal(value);
   },
   /** Põe ou tira o registrador do gráfico (no máximo 8, cada um com sua cor). */
   toggleChart(address: number) {

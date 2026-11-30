@@ -15,12 +15,15 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serialport::{DataBits, Parity, SerialPort, StopBits};
 
-use crate::{Msg, frame, msg};
+use crate::{Msg, frame, msg, settings::DEFAULT_TIMEOUT_MS};
 
-/// Tempo de resposta: o qModMaster grava `TimeOut = 0`, o que não serve; menos de 1 s vira 1 s.
+/// Tempo de resposta: valor inválido usa o padrão; valores abaixo do mínimo sobem para 10 ms.
 pub fn timeout(ms: &str) -> Duration {
-    let ms = ms.trim().parse::<f64>().map_or(1000, |v| v as u64);
-    Duration::from_millis(ms.max(1000))
+    let ms = ms
+        .trim()
+        .parse::<f64>()
+        .map_or(DEFAULT_TIMEOUT_MS, |v| v as u64);
+    Duration::from_millis(ms.max(10))
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -519,7 +522,7 @@ mod tests {
         Tcp {
             ip: "127.000.000.001".into(),
             port: port.into(),
-            timeout_ms: "0".into(),
+            timeout_ms: crate::settings::Settings::default().tcp_timeout_ms,
         }
     }
 
@@ -592,7 +595,7 @@ mod tests {
         let out = master.transaction(&read(0, 1)).unwrap();
         assert_eq!(out.error.map(|e| e.code), Some("timeout"));
         assert_eq!(out.errors, 1);
-        assert!(started.elapsed() >= Duration::from_millis(1000)); // TimeOut 0 vira 1 s
+        assert!(started.elapsed() >= Duration::from_millis(300));
     }
 
     #[test]
@@ -709,9 +712,15 @@ mod tests {
     }
 
     #[test]
-    fn timeout_has_a_one_second_floor() {
-        assert_eq!(timeout("0"), Duration::from_secs(1));
-        assert_eq!(timeout("abc"), Duration::from_secs(1));
+    fn timeout_has_a_10_ms_floor_and_300_ms_default() {
+        assert_eq!(timeout("0"), Duration::from_millis(10));
+        assert_eq!(timeout("9"), Duration::from_millis(10));
+        assert_eq!(timeout("10"), Duration::from_millis(10));
+        assert_eq!(timeout("11"), Duration::from_millis(11));
+        assert_eq!(timeout("299"), Duration::from_millis(299));
+        assert_eq!(timeout("300"), Duration::from_millis(300));
+        assert_eq!(timeout("abc"), Duration::from_millis(300));
+        assert_eq!(timeout("500"), Duration::from_millis(500));
         assert_eq!(timeout("2500"), Duration::from_millis(2500));
     }
 }

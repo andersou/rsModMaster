@@ -1,11 +1,13 @@
 //! Configuração e sessão (`settings.toml`, `*.rmm-session.toml`) em TOML, com `version` no topo
-//! para migrar o formato. Os padrões são os do qModMaster (`ModbusCommSettings`).
+//! para migrar o formato.
 
 use std::{collections::BTreeMap, fs, io, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-/// Campos texto no qModMaster continuam texto aqui (a UI edita e valida); `time_out` inclusive.
+pub(crate) const DEFAULT_TIMEOUT_MS: u64 = 300;
+
+/// Campos editados como texto na tela, inclusive os timeouts de resposta.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 // `default`: chave ausente no arquivo mantém o padrão
 #[serde(rename_all = "camelCase", default)]
@@ -13,6 +15,7 @@ pub struct Settings {
     // [TCP]
     pub tcp_port: String,
     pub slave_ip: String,
+    pub tcp_timeout_ms: String,
     // [RTU]
     pub serial_dev: String,
     pub serial_port: String,
@@ -22,10 +25,10 @@ pub struct Settings {
     pub stop_bits: String,
     pub parity: String,
     pub rts: String,
+    pub rtu_timeout_ms: String,
     // [Var]
     pub max_no_of_lines: String,
     pub base_addr: String,
-    pub time_out: String,
     pub logging_level: i32,
     // [Session]
     /// 0 = RTU, 1 = TCP.
@@ -60,6 +63,7 @@ impl Default for Settings {
         Settings {
             tcp_port: "502".into(),
             slave_ip: "127.0.0.1".into(),
+            tcp_timeout_ms: DEFAULT_TIMEOUT_MS.to_string(),
             serial_port_name: serial_port_name(&serial_dev, &serial_port),
             serial_dev,
             serial_port,
@@ -68,9 +72,9 @@ impl Default for Settings {
             stop_bits: "1".into(),
             parity: "None".into(),
             rts: if win { "Disable" } else { "None" }.into(),
+            rtu_timeout_ms: DEFAULT_TIMEOUT_MS.to_string(),
             max_no_of_lines: "60".into(),
             base_addr: "0".into(),
-            time_out: "0".into(),
             logging_level: 3,
             modbus_mode: 0,
             slave_id: 1,
@@ -104,7 +108,7 @@ fn serial_port_name(dev: &str, port: &str) -> String {
 /// Versão do formato, gravada em `version` no topo. Mudança que o código antigo leria errado
 /// (chave renomeada, codificação nova): suba e converta em `migrate`. Chave nova opcional não
 /// precisa de versão nova.
-pub const FORMAT_VERSION: i64 = 1;
+pub const FORMAT_VERSION: i64 = 2;
 
 /// Confere a versão e leva a tabela lida à versão atual, um passo por versão, em ordem. Versão mais
 /// nova é erro: ler só o que se conhece e salvar por cima perderia o resto.
@@ -119,7 +123,14 @@ fn migrate(table: &mut toml::Table) -> io::Result<()> {
             "format version {version} is newer than this app supports ({FORMAT_VERSION})"
         )));
     }
-    // 1 é a primeira versão. Próxima: `if version < 2 { /* converte table */ }`.
+    // O zero era o padrão antigo, não um timeout escolhido pelo usuário.
+    if version < 2
+        && let Some(value) = table.remove("timeOut")
+        && value.as_str().is_none_or(|ms| ms.trim() != "0")
+    {
+        table.insert("tcpTimeoutMs".into(), value.clone());
+        table.insert("rtuTimeoutMs".into(), value);
+    }
     Ok(())
 }
 
@@ -287,11 +298,12 @@ mod tests {
     }
 
     #[test]
-    fn missing_file_gives_the_qmodmaster_defaults() {
+    fn missing_file_gives_the_defaults() {
         let settings = Settings::load(&temp("missing.toml")).unwrap();
         assert_eq!(settings, Settings::default());
         assert_eq!(settings.tcp_port, "502");
-        assert_eq!(settings.time_out, "0");
+        assert_eq!(settings.tcp_timeout_ms, "300");
+        assert_eq!(settings.rtu_timeout_ms, "300");
         if !cfg!(windows) {
             assert_eq!(settings.serial_port_name, "/dev/ttyS0");
         }
@@ -302,6 +314,8 @@ mod tests {
         let path = temp("roundtrip.rmm-session.toml");
         let mut settings = Settings {
             slave_ip: "192.168.0.10".into(),
+            tcp_timeout_ms: "450".into(),
+            rtu_timeout_ms: "750".into(),
             modbus_mode: 1,
             default_base: 2,
             ..Settings::default()
@@ -319,7 +333,7 @@ mod tests {
         settings.save(&path).unwrap();
         let text = fs::read_to_string(&path).unwrap();
         assert!(
-            text.starts_with("version = 1\ntcpPort = \"502\"\n"),
+            text.starts_with("version = 2\ntcpPort = \"502\"\n"),
             "{text}"
         );
         assert!(text.contains("slaveIp = \"192.168.0.10\"\n"), "{text}");
@@ -354,6 +368,17 @@ mod tests {
     }
 
     #[test]
+    fn migrates_the_shared_timeout_to_both_protocols() {
+        let legacy = Settings::parse("version = 1\ntimeOut = \"1250\"\n").unwrap();
+        assert_eq!(legacy.tcp_timeout_ms, "1250");
+        assert_eq!(legacy.rtu_timeout_ms, "1250");
+
+        let legacy_default = Settings::parse("version = 1\ntimeOut = \"0\"\n").unwrap();
+        assert_eq!(legacy_default.tcp_timeout_ms, "300");
+        assert_eq!(legacy_default.rtu_timeout_ms, "300");
+    }
+
+    #[test]
     fn bad_files_are_errors_not_silent_defaults() {
         for text in [
             "version = 1\nslaveIp = 10.0.0.1\n",        // valor sem aspas
@@ -361,9 +386,12 @@ mod tests {
             "slaveId = 7\n",                            // sem versão
             "version = 0\n",
             "version = \"1\"\n",
-            "version = 2\n",                    // mais nova que o app
+            "version = 3\n",                    // mais nova que o app
             "version = 1\nslaveId = \"abc\"\n", // tipo errado
             "version = 1\ntcpPort = 502\n",
+            "version = 1\ntimeOut = 300\n",
+            "version = 2\ntcpTimeoutMs = 300\n",
+            "version = 2\nrtuTimeoutMs = 300\n",
             "version = 1\nregisters = 3\n",
             "version = 1\n[registers]\nx = { format = 3 }\n",
             "[TCP]\nTCPPort = 502\n", // INI do qModMaster

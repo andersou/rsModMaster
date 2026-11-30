@@ -58,6 +58,36 @@ export function dropColumn(data: ChartData, address: number) {
 /** Bobinas: cada uma na sua faixa (y = faixa + 0,8·valor), para os degraus 0/1 não se sobreporem. */
 export const laneValue = (lane: number, value: number | null) => (value === null ? null : lane + 0.8 * (value ? 1 : 0));
 
+/** Média centrada de até nove amostras, com mais peso perto do ponto. Não atravessa lacunas. */
+export function smoothColumn(col: (number | null)[]): (number | null)[] {
+  if (col.length < 3) return col;
+  const radius = 4;
+  const result = new Array<number | null>(col.length);
+  for (let start = 0; start < col.length;) {
+    if (col[start] === null) {
+      result[start++] = null;
+      continue;
+    }
+    let end = start + 1;
+    while (end < col.length && col[end] !== null) end++;
+    for (let i = start; i < end; i++) {
+      if (end - start < 3) {
+        result[i] = col[i];
+        continue;
+      }
+      const lo = Math.max(start, i - radius);
+      const hi = Math.min(end - 1, i + radius);
+      let weight = 0;
+      for (let j = lo; j <= hi; j++) weight += radius + 1 - Math.abs(i - j);
+      let sum = 0;
+      for (let j = lo; j <= hi; j++) sum += col[j]! * ((radius + 1 - Math.abs(i - j)) / weight);
+      result[i] = sum;
+    }
+    start = end;
+  }
+  return result;
+}
+
 /** Primeira cor livre (0..7) para um registrador novo no gráfico; `null` se já houver 8. */
 export function freeSlot(used: Iterable<number>): number | null {
   const taken = new Set(used);

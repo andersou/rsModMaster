@@ -134,7 +134,7 @@ cargo test --workspace
 - TCP: MBAP com id de transação crescente; a resposta precisa casar o id e o unit id. Em erro de
   E/S ou resposta que não casa, o stream é descartado e reaberto na próxima transação (uma resposta
   atrasada não pode casar com a pergunta seguinte).
-- Timeout de resposta: mínimo de 1 s (`master::timeout`), porque o padrão (do qModMaster) é `timeOut = "0"`.
+- Timeout de resposta: TCP e RTU têm campos separados; padrão de 300 ms e mínimo de 10 ms (`master::timeout`).
 - Os dois quadros de cada transação vão para o bus monitor, inclusive uma resposta pela metade.
 - O `Base Addr` é descontado na UI (`request()` em `appStore.ts`); o core recebe o endereço final.
 

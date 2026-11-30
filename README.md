@@ -61,6 +61,10 @@ mkdir rsModMaster && tar -xzf rsModMaster-linux-x64-<versão>.tar.gz -C rsModMas
 
 ## Como usar
 
+A janela lembra o tamanho escolhido ao fechar o app. Ao reabrir, cada dimensão é reduzida se
+necessário para caber na área útil da tela, sem baixar de 900 × 640. Em uma tela menor que esse
+limite, a janela abre no tamanho mínimo para a dimensão que não couber.
+
 ### Conectar
 
 1. No card **Communication**, escolha **RTU** ou **TCP**.
@@ -68,16 +72,16 @@ mkdir rsModMaster && tar -xzf rsModMaster-linux-x64-<versão>.tar.gz -C rsModMas
 
    | aba | campos |
    |---|---|
-   | **Modbus RTU** | Serial Port (lista detectada, ou *Other…* para digitar), Baud, Data Bits, Stop Bits, Parity, RTS |
-   | **Modbus TCP** | Slave IP, TCP Port |
-   | **General** | Response Timeout (ms), Max No Of Bus Monitor Lines, Base Addr, Float Byte Order |
+   | **Modbus RTU** | Serial Port (lista detectada, ou *Other…* para digitar), Baud, Data Bits, Stop Bits, Parity, RTS, Response Timeout (ms) |
+   | **Modbus TCP** | Slave IP, TCP Port, Response Timeout (ms) |
+   | **General** | Max No Of Bus Monitor Lines, Base Addr, Float Byte Order |
 
 3. Preencha **Slave Addr** (RTU, 0–247) ou **Unit ID** (TCP, 0–255) e clique em **Connect**
    (`⌘K` / `Ctrl+K`). O mesmo botão desconecta.
 
-O timeout de resposta nunca é menor que 1000 ms. No TCP, uma conexão que cai é reaberta na
-transação seguinte. O **Base Addr** é descontado do endereço inicial antes de enviar (use 1 para
-digitar endereços a partir de 1).
+Cada modo tem seu próprio timeout de resposta: padrão de 300 ms, mínimo de 10 ms. No TCP, uma
+conexão que cai é reaberta na transação seguinte. O **Base Addr** é descontado do endereço inicial antes
+de enviar (use 1 para digitar endereços a partir de 1).
 
 ### Ler, escrever e escanear
 
@@ -139,6 +143,10 @@ faixa dessa cor). Depois troque a visão em **Table | Chart**, ou `⌘G` / `Ctrl
 - Janela de **30 s**, **2 min**, **10 min** ou **All**. Arrastar no gráfico dá zoom e pausa o
   acompanhamento; **Live** volta a seguir as amostras novas.
 - Na legenda, clicar numa série a esconde ou mostra, e o `×` a tira do gráfico.
+- **Incluir zero no eixo Y**, na legenda, expande a escala dos registradores para incluir zero sem
+  cortar valores negativos. Desmarcado, o eixo se ajusta aos dados. Bobinas mantêm suas faixas.
+- **Suavizar linhas**, na legenda, reduz os degraus dos registradores usando uma média ponderada
+  de amostras vizinhas. A legenda continua mostrando os valores medidos; lacunas e bobinas não mudam.
 - O histórico fica só em memória (20 mil amostras) e zera ao trocar de função ou de sessão. O
   gráfico é das leituras: numa função de escrita, a tabela volta.
 
@@ -259,9 +267,11 @@ A sessão tem o mesmo formato do `settings.toml`: `version` no topo, as chaves e
 linha por registrador em `[registers]`, só com o que foi definido para ele:
 
 ```toml
-version = 1
+version = 2
 tcpPort = "502"
 slaveIp = "192.168.0.10"
+tcpTimeoutMs = "450"
+rtuTimeoutMs = "300"
 modbusMode = 1
 defaultConverter = "int16_div10"
 
@@ -269,6 +279,9 @@ defaultConverter = "int16_div10"
 10 = { format = 3, floatEndian = 1 }
 100 = { converter = "UInt32_abcd", label = "Tensão L1", chart = 3 }
 ```
+
+Ao abrir configurações ou sessões da versão 1, o timeout antes compartilhado passa a valer para
+os dois modos. Se era `0` (o padrão anterior), os dois passam para 300 ms.
 
 | campo | conteúdo |
 |---|---|
@@ -288,7 +301,6 @@ O tema, o idioma, a verificação de versões e a janela de tempo do gráfico fi
 
 - Configurações e sessões em TOML com `version` (para migrar o formato), no lugar do INI; os
   arquivos do fModMaster e do qModMaster não são importados.
-- Timeout menor que 1000 ms (inclusive o `timeOut = "0"` padrão) vira 1000 ms, como antes.
 - O ping espera até 5 s também no Windows e no macOS (lá o `-w`/`-W` é em ms, e o fModMaster
   passava `5`).
 - Bobinas e entradas discretas ignoram formato: são sempre 0/1.
