@@ -17,7 +17,7 @@ use serialport::{DataBits, Parity, SerialPort, StopBits};
 
 use crate::{Msg, frame, msg, settings::DEFAULT_TIMEOUT_MS};
 
-/// Tempo de resposta: valor inválido usa o padrão; valores abaixo do mínimo sobem para 10 ms.
+/// Valor inválido usa o padrão; valores abaixo do mínimo sobem para 10 ms.
 pub fn timeout(ms: &str) -> Duration {
     let ms = ms
         .trim()
@@ -45,6 +45,7 @@ pub struct Rtu {
 pub struct Tcp {
     pub ip: String,
     pub port: String,
+    pub connect_timeout_ms: String,
     pub timeout_ms: String,
 }
 
@@ -105,7 +106,8 @@ enum Link {
     Tcp {
         stream: Option<TcpStream>,
         addr: SocketAddr,
-        timeout: Duration,
+        connect_timeout: Duration,
+        response_timeout: Duration,
         transaction: u16,
     },
 }
@@ -197,13 +199,15 @@ impl Master {
             .ok_or_else(|| msg!("invalid_port", port = &cfg.port))?;
         self.disconnect();
         let addr = SocketAddr::new(ip.into(), port);
-        let timeout = timeout(&cfg.timeout_ms);
-        let stream =
-            open_tcp(addr, timeout).map_err(|err| msg!("connect_tcp", addr = addr, err = err))?;
+        let connect_timeout = timeout(&cfg.connect_timeout_ms);
+        let response_timeout = timeout(&cfg.timeout_ms);
+        let stream = open_tcp(addr, connect_timeout, response_timeout)
+            .map_err(|err| msg!("connect_tcp", addr = addr, err = err))?;
         self.state.lock().unwrap().link = Some(Link::Tcp {
             stream: Some(stream),
             addr,
-            timeout,
+            connect_timeout,
+            response_timeout,
             transaction: 0,
         });
         log::info!("TCP connected to {addr}");
@@ -362,7 +366,8 @@ fn exchange(
         Link::Tcp {
             stream,
             addr,
-            timeout,
+            connect_timeout,
+            response_timeout,
             transaction,
         } => {
             *transaction = transaction.wrapping_add(1);
@@ -370,7 +375,10 @@ fn exchange(
             // conexão caída: reabre na próxima transação, como o pymodbus
             let conn = match stream {
                 Some(conn) => conn,
-                None => stream.insert(open_tcp(*addr, *timeout).map_err(|err| io_message(&err))?),
+                None => stream.insert(
+                    open_tcp(*addr, *connect_timeout, *response_timeout)
+                        .map_err(|err| io_message(&err))?,
+                ),
             };
             raw(true, &adu);
             let mut reply = Vec::new();
@@ -409,10 +417,14 @@ fn now_ms() -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
-fn open_tcp(addr: SocketAddr, timeout: Duration) -> io::Result<TcpStream> {
-    let stream = TcpStream::connect_timeout(&addr, timeout)?;
-    stream.set_read_timeout(Some(timeout))?;
-    stream.set_write_timeout(Some(timeout))?;
+fn open_tcp(
+    addr: SocketAddr,
+    connect_timeout: Duration,
+    response_timeout: Duration,
+) -> io::Result<TcpStream> {
+    let stream = TcpStream::connect_timeout(&addr, connect_timeout)?;
+    stream.set_read_timeout(Some(response_timeout))?;
+    stream.set_write_timeout(Some(response_timeout))?;
     let _ = stream.set_nodelay(true);
     Ok(stream)
 }
@@ -519,10 +531,12 @@ mod tests {
     }
 
     fn tcp(port: &str) -> Tcp {
+        let settings = crate::settings::Settings::default();
         Tcp {
             ip: "127.000.000.001".into(),
             port: port.into(),
-            timeout_ms: crate::settings::Settings::default().tcp_timeout_ms,
+            connect_timeout_ms: settings.tcp_connect_timeout_ms,
+            timeout_ms: settings.tcp_timeout_ms,
         }
     }
 
@@ -589,13 +603,19 @@ mod tests {
     fn timeout_without_reply_counts_an_error_and_reconnects() {
         let (listener, port) = slave();
         let (master, _events) = Master::new();
-        master.connect_tcp(&tcp(&port)).unwrap();
+        let mut cfg = tcp(&port);
+        cfg.connect_timeout_ms = "10".into();
+        master.connect_tcp(&cfg).unwrap();
         let (_held, _) = listener.accept().unwrap(); // aceita e nunca responde
         let started = Instant::now();
         let out = master.transaction(&read(0, 1)).unwrap();
         assert_eq!(out.error.map(|e| e.code), Some("timeout"));
         assert_eq!(out.errors, 1);
         assert!(started.elapsed() >= Duration::from_millis(300));
+
+        let server = serve(listener, 1);
+        assert_eq!(master.transaction(&read(0, 1)).unwrap().values, [0]);
+        server.join().unwrap();
     }
 
     #[test]

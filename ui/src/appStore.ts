@@ -513,7 +513,12 @@ export const app = {
         return;
       }
       if (form.mode === 'TCP') {
-        await api.connectTcp({ ip: settings.slaveIp, port: settings.tcpPort, timeoutMs: settings.tcpTimeoutMs });
+        await api.connectTcp({
+          ip: settings.slaveIp,
+          port: settings.tcpPort,
+          connectTimeoutMs: settings.tcpConnectTimeoutMs,
+          timeoutMs: settings.tcpTimeoutMs,
+        });
         toast(t('store.connectedTcp', { target: `${settings.slaveIp}:${settings.tcpPort}` }));
       } else {
         await api.connectRtu({

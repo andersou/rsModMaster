@@ -18,6 +18,7 @@ export interface RtuConfig {
 export interface TcpConfig {
   ip: string;
   port: string;
+  connectTimeoutMs: string;
   timeoutMs: string;
 }
 

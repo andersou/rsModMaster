@@ -10,6 +10,7 @@ export interface Msg {
 export interface Settings {
   tcpPort: string;
   slaveIp: string;
+  tcpConnectTimeoutMs: string;
   tcpTimeoutMs: string;
   serialDev: string;
   serialPort: string;

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) const DEFAULT_TIMEOUT_MS: u64 = 300;
 
-/// Campos editados como texto na tela, inclusive os timeouts de resposta.
+/// Campos editados como texto na tela, inclusive os timeouts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 // `default`: chave ausente no arquivo mantém o padrão
 #[serde(rename_all = "camelCase", default)]
@@ -15,6 +15,7 @@ pub struct Settings {
     // [TCP]
     pub tcp_port: String,
     pub slave_ip: String,
+    pub tcp_connect_timeout_ms: String,
     pub tcp_timeout_ms: String,
     // [RTU]
     pub serial_dev: String,
@@ -63,6 +64,7 @@ impl Default for Settings {
         Settings {
             tcp_port: "502".into(),
             slave_ip: "127.0.0.1".into(),
+            tcp_connect_timeout_ms: DEFAULT_TIMEOUT_MS.to_string(),
             tcp_timeout_ms: DEFAULT_TIMEOUT_MS.to_string(),
             serial_port_name: serial_port_name(&serial_dev, &serial_port),
             serial_dev,
@@ -302,6 +304,7 @@ mod tests {
         let settings = Settings::load(&temp("missing.toml")).unwrap();
         assert_eq!(settings, Settings::default());
         assert_eq!(settings.tcp_port, "502");
+        assert_eq!(settings.tcp_connect_timeout_ms, "300");
         assert_eq!(settings.tcp_timeout_ms, "300");
         assert_eq!(settings.rtu_timeout_ms, "300");
         if !cfg!(windows) {
@@ -314,6 +317,7 @@ mod tests {
         let path = temp("roundtrip.rmm-session.toml");
         let mut settings = Settings {
             slave_ip: "192.168.0.10".into(),
+            tcp_connect_timeout_ms: "1200".into(),
             tcp_timeout_ms: "450".into(),
             rtu_timeout_ms: "750".into(),
             modbus_mode: 1,
@@ -372,10 +376,15 @@ mod tests {
         let legacy = Settings::parse("version = 1\ntimeOut = \"1250\"\n").unwrap();
         assert_eq!(legacy.tcp_timeout_ms, "1250");
         assert_eq!(legacy.rtu_timeout_ms, "1250");
+        assert_eq!(legacy.tcp_connect_timeout_ms, "300");
 
         let legacy_default = Settings::parse("version = 1\ntimeOut = \"0\"\n").unwrap();
         assert_eq!(legacy_default.tcp_timeout_ms, "300");
         assert_eq!(legacy_default.rtu_timeout_ms, "300");
+
+        let legacy_tcp = Settings::parse("version = 2\ntcpTimeoutMs = \"750\"\n").unwrap();
+        assert_eq!(legacy_tcp.tcp_timeout_ms, "750");
+        assert_eq!(legacy_tcp.tcp_connect_timeout_ms, "300");
     }
 
     #[test]
@@ -390,6 +399,7 @@ mod tests {
             "version = 1\nslaveId = \"abc\"\n", // tipo errado
             "version = 1\ntcpPort = 502\n",
             "version = 1\ntimeOut = 300\n",
+            "version = 2\ntcpConnectTimeoutMs = 300\n",
             "version = 2\ntcpTimeoutMs = 300\n",
             "version = 2\nrtuTimeoutMs = 300\n",
             "version = 1\nregisters = 3\n",

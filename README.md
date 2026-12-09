@@ -72,8 +72,8 @@ limite, a janela abre no tamanho mínimo para a dimensão que não couber.
 
    | aba | campos |
    |---|---|
-   | **Modbus RTU** | Serial Port (portas detectadas ou *Other…* para digitar), Baud (taxa padrão ou digitada), Data Bits, Stop Bits, Parity, RTS, Response Timeout (ms) |
-   | **Modbus TCP** | Slave IP, TCP Port, Response Timeout (ms) |
+   | **Modbus RTU** | Serial Port (escolha uma porta detectada ou digite o nome no mesmo campo), Baud (taxa padrão ou digitada), Data Bits, Stop Bits, Parity, RTS, Response Timeout (ms) |
+   | **Modbus TCP** | Slave IP, TCP Port, Connection Timeout (ms), Response Timeout (ms) |
    | **General** | Max No Of Bus Monitor Lines, Base Addr, Float Byte Order |
 
 3. Preencha **Slave Addr** (RTU, 0–247) ou **Unit ID** (TCP, 0–255) e clique em **Connect**
@@ -82,9 +82,10 @@ limite, a janela abre no tamanho mínimo para a dimensão que não couber.
 No Linux, entradas `ttyS` sem controlador serial detectado não aparecem na lista. Nas portas
 seriais integradas, a detecção é do controlador; o sistema não informa se há um cabo conectado.
 
-Cada modo tem seu próprio timeout de resposta: padrão de 300 ms, mínimo de 10 ms. No TCP, uma
-conexão que cai é reaberta na transação seguinte. O **Base Addr** é descontado do endereço inicial antes
-de enviar (use 1 para digitar endereços a partir de 1).
+O TCP tem um timeout para abrir a conexão e outro para esperar a resposta Modbus. Se a conexão
+cair, a transação seguinte usa o timeout de conexão para reabri-la. O RTU tem seu próprio timeout
+de resposta. Todos têm padrão de 300 ms e mínimo de 10 ms. O **Base Addr** é descontado do endereço
+inicial antes de enviar (use 1 para digitar endereços a partir de 1).
 
 ### Ler, escrever e escanear
 
@@ -278,6 +279,7 @@ linha por registrador em `[registers]`, só com o que foi definido para ele:
 version = 2
 tcpPort = "502"
 slaveIp = "192.168.0.10"
+tcpConnectTimeoutMs = "1200"
 tcpTimeoutMs = "450"
 rtuTimeoutMs = "300"
 modbusMode = 1
@@ -290,6 +292,7 @@ defaultConverter = "int16_div10"
 
 Ao abrir configurações ou sessões da versão 1, o timeout antes compartilhado passa a valer para
 os dois modos. Se era `0` (o padrão anterior), os dois passam para 300 ms.
+Configurações ou sessões sem o campo de timeout de conexão TCP usam 300 ms para abrir a conexão.
 
 | campo | conteúdo |
 |---|---|

@@ -13,7 +13,7 @@ if (location.search.includes('update')) {
       : real(input, init);
 }
 const settings = {
-  tcpPort: '5020', slaveIp: '127.0.0.1', tcpTimeoutMs: '300', serialDev: '/dev/ttyS', serialPort: '1', serialPortName: '/dev/ttyS0', baud: '9600',
+  tcpPort: '5020', slaveIp: '127.0.0.1', tcpConnectTimeoutMs: '300', tcpTimeoutMs: '300', serialDev: '/dev/ttyS', serialPort: '1', serialPortName: '/dev/ttyS0', baud: '9600',
   dataBits: '8', stopBits: '1', parity: 'None', rts: 'None', rtuTimeoutMs: '300', maxNoOfLines: '60', baseAddr: '0', loggingLevel: 3,
   modbusMode: 1, slaveId: 1, scanRate: 1000, functionCode: 2, startAddr: 0, noOfRegs: 12, defaultBase: 1, floatEndian: 3, defaultConverter: '',
   registerFormats: { 2: 2, 4: 3, 8: 16 }, registerFloatEndians: { 4: 0 }, registerConverters: { 6: 'int16_div10' }, registerLabels: { 6: 'Temperature', 9: 'Pressure', 10: 'Tank level' },

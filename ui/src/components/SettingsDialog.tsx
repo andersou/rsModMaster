@@ -8,22 +8,20 @@ import { ENDIAN_LABELS } from '../lib/registers';
 import { sortSerialPorts, splitSerialPortName, validIp, validPort } from '../lib/settings';
 import type { Settings } from '../lib/types';
 import { Dialog } from './Dialog';
+import { EditableSelect } from './EditableSelect';
 import { Icon } from './Icon';
 import { SelectField, TextField } from './Field';
 import { Segmented } from './Segmented';
 
 type Tab = 'rtu' | 'tcp' | 'general';
 const TABS = ['rtu', 'tcp', 'general'] as const;
-// O valor da opção precisa sobreviver ao select nativo sem colidir com nomes de portas.
-const OTHER = 'other';
-const PORT_PREFIX = 'port:';
 const RTS_MODES = ['None', 'Disable', 'Enable'];
 const isWindows = navigator.userAgent.includes('Windows');
 const BAUDS = ['1200', '2400', '4800', '9600', '19200', '38400', '57600', '115200'];
 type Draft = Pick<
   Settings,
   | 'serialPortName' | 'baud' | 'dataBits' | 'stopBits' | 'parity' | 'rts' | 'rtuTimeoutMs'
-  | 'slaveIp' | 'tcpPort' | 'tcpTimeoutMs'
+  | 'slaveIp' | 'tcpPort' | 'tcpConnectTimeoutMs' | 'tcpTimeoutMs'
   | 'maxNoOfLines' | 'baseAddr' | 'floatEndian'
 >;
 const digits = (text: string) => /^\d+$/.test(text.trim());
@@ -43,6 +41,7 @@ export function SettingsDialog() {
       rtuTimeoutMs: s.rtuTimeoutMs,
       slaveIp: s.slaveIp,
       tcpPort: s.tcpPort,
+      tcpConnectTimeoutMs: s.tcpConnectTimeoutMs,
       tcpTimeoutMs: s.tcpTimeoutMs,
       maxNoOfLines: s.maxNoOfLines,
       baseAddr: s.baseAddr,
@@ -53,27 +52,20 @@ export function SettingsDialog() {
   /** preferência do app (localStorage), aplicada no OK como o resto */
   const [checkUpdates, setCheckUpdates] = createSignal(updates.enabled());
   const [ports, setPorts] = createSignal<string[]>([]);
-  /** porta digitada à mão ("Other…"), fora da lista detectada */
-  const [customPort, setCustomPort] = createSignal(false);
   const open = () => app.dialog() === 'settings';
   const refreshPorts = () => api.serialPorts().then((ports) => setPorts(sortSerialPorts(ports)), () => setPorts([]));
   const reset = () => {
     setDraft(fromSettings());
     setCheckUpdates(updates.enabled());
-    setCustomPort(false);
     setTab(app.form.mode === 'TCP' ? 'tcp' : 'rtu');
     refreshPorts();
-  };
-  const manualPort = () => customPort() || !ports().includes(draft.serialPortName);
-  const pickPort = (value: string) => {
-    setCustomPort(value === OTHER);
-    if (value !== OTHER) setDraft('serialPortName', value.slice(PORT_PREFIX.length));
   };
   const invalid = {
     baud: () => !digits(draft.baud),
     ip: () => !validIp(draft.slaveIp),
     port: () => !validPort(draft.tcpPort),
     rtuTimeout: () => !digits(draft.rtuTimeoutMs),
+    tcpConnectTimeout: () => !digits(draft.tcpConnectTimeoutMs),
     tcpTimeout: () => !digits(draft.tcpTimeoutMs),
     lines: () => !digits(draft.maxNoOfLines),
     baseAddr: () => !digits(draft.baseAddr),
@@ -101,35 +93,29 @@ export function SettingsDialog() {
         <Show when={tab() === 'rtu'}>
           <div class="form-grid">
             <div class="field-row">
-              <SelectField label={t('settings.serialPort')} class="grow" value={manualPort() ? OTHER : PORT_PREFIX + draft.serialPortName} onChange={(e) => pickPort(e.currentTarget.value)}>
-                <For each={ports()}>{(port) => <option value={PORT_PREFIX + port}>{port}</option>}</For>
-                <option value={OTHER}>{t('settings.other')}</option>
-              </SelectField>
+              <EditableSelect
+                class="grow"
+                label={t('settings.serialPort')}
+                optionsLabel={t('settings.serialPortOptions')}
+                hint={t('settings.serialPortHint')}
+                placeholder={isWindows ? 'COM3' : '/dev/ttyUSB0'}
+                options={ports()}
+                value={draft.serialPortName}
+                onChange={(value) => setDraft('serialPortName', value)}
+              />
               <button class="btn outline square tall" type="button" title={t('settings.refreshPorts')} aria-label={t('settings.refreshPorts')} onClick={refreshPorts}>
                 <Icon name="refresh-cw" />
               </button>
             </div>
-            <Show when={manualPort()}>
-              <TextField
-                label={t('settings.portName')}
-                placeholder={isWindows ? 'COM3' : '/dev/ttyUSB0'}
-                value={draft.serialPortName}
-                onInput={(e) => {
-                  setCustomPort(true);
-                  setDraft('serialPortName', e.currentTarget.value);
-                }}
-              />
-            </Show>
-            <div class="field-row">
-              <TextField label={t('settings.baud')} class="grow" inputmode="numeric" invalid={invalid.baud()} value={draft.baud} onInput={(e) => setDraft('baud', e.currentTarget.value)} />
-              <SelectField label={t('settings.baudPresets')} hideLabel class="baud-presets" value="" onChange={(e) => {
-                setDraft('baud', e.currentTarget.value);
-                e.currentTarget.value = '';
-              }}>
-                <option value="" disabled>{t('settings.baudPresets')}</option>
-                <For each={BAUDS}>{(baud) => <option value={baud}>{baud}</option>}</For>
-              </SelectField>
-            </div>
+            <EditableSelect
+              label={t('settings.baud')}
+              optionsLabel={t('settings.baudPresets')}
+              options={BAUDS}
+              inputmode="numeric"
+              invalid={invalid.baud()}
+              value={draft.baud}
+              onChange={(value) => setDraft('baud', value)}
+            />
             <SelectField label={t('settings.dataBits')} value={draft.dataBits} onChange={(e) => setDraft('dataBits', e.currentTarget.value)}>
               <option value="7">7</option>
               <option value="8">8</option>
@@ -154,6 +140,7 @@ export function SettingsDialog() {
           <div class="form-grid">
             <TextField label={t('settings.slaveIp')} invalid={invalid.ip()} value={draft.slaveIp} onInput={(e) => setDraft('slaveIp', e.currentTarget.value)} />
             <TextField label={t('settings.tcpPort')} invalid={invalid.port()} value={draft.tcpPort} onInput={(e) => setDraft('tcpPort', e.currentTarget.value)} />
+            <TextField label={t('settings.connectTimeout')} hint={t('settings.connectTimeoutHint')} invalid={invalid.tcpConnectTimeout()} value={draft.tcpConnectTimeoutMs} onInput={(e) => setDraft('tcpConnectTimeoutMs', e.currentTarget.value)} />
             <TextField label={t('settings.timeout')} hint={t('settings.timeoutHint')} invalid={invalid.tcpTimeout()} value={draft.tcpTimeoutMs} onInput={(e) => setDraft('tcpTimeoutMs', e.currentTarget.value)} />
           </div>
         </Show>

@@ -653,7 +653,14 @@ a:hover { color: var(--link-hover); }
 .settings-dialog .dialog-actions { margin-top: auto; }
 .field-row { display: flex; align-items: flex-end; gap: 8px; }
 .field-row > .grow { min-width: 0; }
-.baud-presets { flex: 0 0 8em; }
+.editable-select { position: relative; }
+.editable-select .label-row { min-height: 16px; }
+.editable-select .info-button > .btn { width: 16px; height: 16px; }
+.editable-select .info-tooltip { inset: auto auto 100% 0; pointer-events: none; }
+.editable-select .editable-options { position: absolute; inset: calc(100% + 4px) 0 auto; min-width: 0; max-height: min(252px, 40vh); }
+.editable-select .reveal:disabled { opacity: .5; cursor: default; }
+.editable-options [role="option"] { padding: 5px 8px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.editable-options [role="option"]:hover, .editable-options [aria-selected="true"] { background: var(--list-active); }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .hint-text { font-size: 12px; }
 .bus-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }

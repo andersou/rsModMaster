@@ -16,6 +16,7 @@ fn connect() -> Master {
     let tcp = Tcp {
         ip: ip.into(),
         port: port.into(),
+        connect_timeout_ms: "1000".into(),
         timeout_ms: "1000".into(),
     };
     master.connect_tcp(&tcp).unwrap();
