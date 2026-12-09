@@ -206,7 +206,7 @@ describe('custom converters', () => {
   const conv = (over: Partial<Grid>) => grid({ count: 4, converters: { 1: 'u32' }, sizes, values: [9, 1, 2, 7], ...over });
 
   it('a célula inicial mostra o decode e as seguintes viram continuação', () => {
-    const cells = buildRows(conv({ converted: { 1: { value: '65538' } } }))[0].cells;
+    const cells = buildRows(conv({ converted: { 1: { value: { text: '65538', number: 65538 } } } }))[0].cells;
     expect(cells.slice(0, 4).map((c) => [c.kind, c.text])).toEqual([
       ['value', '9'],
       ['value', '65538'],
@@ -237,7 +237,7 @@ describe('custom converters', () => {
   });
 
   it('escrita usa o que o encode devolveu; sem encode o campo é inválido', () => {
-    const rows = buildRows(conv({ write: true, converted: { 1: { value: '65538' } } }));
+    const rows = buildRows(conv({ write: true, converted: { 1: { value: { text: '65538', number: 65538 } } } }));
     expect(collectWrite(rows, editText, false, { 1: [1, 2] })).toEqual({ values: [9, 1, 2, 7] });
     expect(collectWrite(rows, editText, false, {})).toEqual({ invalid: 1 });
   });
@@ -256,7 +256,7 @@ describe('custom converters', () => {
 describe('converter como formato padrão', () => {
   const sizes = { u32: 2 };
   it('cobre em blocos os registradores sem formato próprio; o resto do fim volta ao padrão', () => {
-    const g = grid({ count: 5, values: [0, 1, 2, 3, 4], defaultConverter: 'u32', sizes, formats: { 2: 'hex' }, converted: { 0: { value: '1' }, 3: { value: '12' } } });
+    const g = grid({ count: 5, values: [0, 1, 2, 3, 4], defaultConverter: 'u32', sizes, formats: { 2: 'hex' }, converted: { 0: { value: { text: '1' } }, 3: { value: { text: '12' } } } });
     const cells = buildRows(g)[0].cells.slice(0, 5);
     expect(cells.map((c) => [c.kind, c.text])).toEqual([
       ['value', '1'],

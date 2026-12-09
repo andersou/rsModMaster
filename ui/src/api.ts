@@ -3,7 +3,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import type { Catalog, ConvertResult, CoreEvent, Outcome, Ping, Request, Settings, SlaveId } from './lib/types';
+import type { Catalog, ConvertResult, CoreEvent, DecodedValue, Outcome, Ping, Request, Settings, SlaveId } from './lib/types';
 
 export interface RtuConfig {
   port: string;
@@ -44,7 +44,7 @@ export const api = {
   openLog: () => invoke<void>('open_log'),
   /** com `reload`, relê a pasta de converters antes */
   converters: (reload = false) => invoke<Catalog>('converters', { reload }),
-  convertDecode: (items: { id: string; regs: number[] }[]) => invoke<ConvertResult<string>[]>('convert_decode', { items }),
+  convertDecode: (items: { id: string; regs: number[] }[]) => invoke<ConvertResult<DecodedValue>[]>('convert_decode', { items }),
   convertEncode: (items: { id: string; text: string }[]) => invoke<ConvertResult<number[]>[]>('convert_encode', { items }),
   converterSource: (id: string) => invoke<string>('converter_source', { id }),
   saveConverter: (id: string, source: string) => invoke<Catalog>('save_converter', { id, source }),

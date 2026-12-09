@@ -72,12 +72,15 @@ limite, a janela abre no tamanho mínimo para a dimensão que não couber.
 
    | aba | campos |
    |---|---|
-   | **Modbus RTU** | Serial Port (lista detectada, ou *Other…* para digitar), Baud, Data Bits, Stop Bits, Parity, RTS, Response Timeout (ms) |
+   | **Modbus RTU** | Serial Port (portas detectadas ou *Other…* para digitar), Baud (taxa padrão ou digitada), Data Bits, Stop Bits, Parity, RTS, Response Timeout (ms) |
    | **Modbus TCP** | Slave IP, TCP Port, Response Timeout (ms) |
    | **General** | Max No Of Bus Monitor Lines, Base Addr, Float Byte Order |
 
 3. Preencha **Slave Addr** (RTU, 0–247) ou **Unit ID** (TCP, 0–255) e clique em **Connect**
    (`⌘K` / `Ctrl+K`). O mesmo botão desconecta.
+
+No Linux, entradas `ttyS` sem controlador serial detectado não aparecem na lista. Nas portas
+seriais integradas, a detecção é do controlador; o sistema não informa se há um cabo conectado.
 
 Cada modo tem seu próprio timeout de resposta: padrão de 300 ms, mínimo de 10 ms. No TCP, uma
 conexão que cai é reaberta na transação seguinte. O **Base Addr** é descontado do endereço inicial antes
@@ -138,8 +141,10 @@ faixa dessa cor). Depois troque a visão em **Table | Chart**, ou `⌘G` / `Ctrl
 
 ![Visão Chart: as séries "Pressure" (senoide) e "Tank level" (rampa) numa janela de 30 s, com a legenda e os últimos valores](docs/images/chart.png)
 
-- O gráfico mostra o valor que a tabela mostra (float, converter numérico, com sinal). Texto, `ERR`
-  e erro de comunicação viram lacuna. Bobinas aparecem em degraus, uma faixa por bobina.
+- O gráfico usa o valor da tabela (float, converter numérico, com sinal). Decimais em texto aceitam
+  ponto ou vírgula, e milhares seguem o formato do sistema, assim como a legenda. Texto que não
+  representa um número, `ERR` e erro de comunicação viram lacuna. Bobinas aparecem em degraus, uma
+  faixa por bobina.
 - Janela de **30 s**, **2 min**, **10 min** ou **All**. Arrastar no gráfico dá zoom e pausa o
   acompanhamento; **Live** volta a seguir as amostras novas.
 - Na legenda, clicar numa série a esconde ou mostra, e o `×` a tira do gráfico.
@@ -221,6 +226,9 @@ registradores) e `status_bits` (bits viram nomes, só leitura).
 - **Usar:** botão direito num registrador → seção *Converters*, ou como **Default Format** da tabela
   inteira (em blocos a partir do endereço inicial, sem passar por cima de registrador com formato
   próprio). A célula inicial mostra o valor e as seguintes mostram `—`, como num float.
+- **Plotar:** prefira devolver um número Lua quando ele for numérico. Se o converter devolver texto
+  ambíguo como `1.234`, um agrupamento de milhares válido no sistema tem prioridade: em `pt-BR`,
+  esse texto vale 1234.
 - **Erros:** um erro do script aparece como `ERR` na célula (mensagem no tooltip e num aviso) e o
   scan continua.
 - **Editar:** **Save** (`⌘S` / `Ctrl+S`) grava e recarrega na hora, mostrando o erro com a linha;

@@ -93,11 +93,37 @@ pub fn port_status(ip: &str, port: &str) -> Result<String, Msg> {
         .map_err(|err| msg!("port_closed", target = addr, err = err))
 }
 
-/// Portas seriais do sistema, pelo nome.
+/// Portas seriais detectadas, pelo nome.
 pub fn serial_ports() -> Vec<String> {
     serialport::available_ports()
-        .map(|ports| ports.into_iter().map(|p| p.port_name).collect())
+        .map(|ports| {
+            let names = ports.into_iter().map(|p| p.port_name);
+            #[cfg(target_os = "linux")]
+            let names = names.filter(|name| {
+                linux_serial_port_detected(name, std::path::Path::new("/sys/class/tty"))
+            });
+            names.collect()
+        })
         .unwrap_or_default()
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn linux_serial_port_detected(port: &str, sys_tty: &std::path::Path) -> bool {
+    let Some(name) = port.strip_prefix("/dev/") else {
+        return true;
+    };
+    if name
+        .strip_prefix("ttyS")
+        .and_then(|line| line.parse::<u32>().ok())
+        .is_none()
+    {
+        return true;
+    }
+    // O kernel registra ttyS mesmo sem UART; o tipo 0 (PORT_UNKNOWN) indica essa ausência.
+    std::fs::read_to_string(sys_tty.join(name).join("type"))
+        .ok()
+        .and_then(|kind| kind.trim().parse::<u32>().ok())
+        .is_some_and(|kind| kind != 0)
 }
 
 #[cfg(test)]
@@ -105,6 +131,25 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
+
+    #[test]
+    fn linux_serial_port_requires_a_detected_uart_for_ttys() {
+        let sys_tty =
+            std::env::temp_dir().join(format!("rsmodmaster-sys-tty-{}", std::process::id()));
+        let uart = sys_tty.join("ttyS0");
+        let placeholder = sys_tty.join("ttyS2");
+        std::fs::create_dir_all(&uart).unwrap();
+        std::fs::create_dir_all(&placeholder).unwrap();
+        std::fs::write(uart.join("type"), "4\n").unwrap();
+        std::fs::write(placeholder.join("type"), "0\n").unwrap();
+
+        assert!(linux_serial_port_detected("/dev/ttyS0", &sys_tty));
+        assert!(!linux_serial_port_detected("/dev/ttyS2", &sys_tty));
+        assert!(!linux_serial_port_detected("/dev/ttyS3", &sys_tty));
+        assert!(linux_serial_port_detected("/dev/ttyUSB0", &sys_tty));
+        assert!(linux_serial_port_detected("/dev/ttyACM0", &sys_tty));
+        std::fs::remove_dir_all(sys_tty).unwrap();
+    }
 
     #[test]
     fn strip_ip_drops_leading_zeros_and_rejects_the_rest() {

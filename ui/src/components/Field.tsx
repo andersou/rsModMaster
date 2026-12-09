@@ -28,8 +28,8 @@ export function TextField(
 
 /** Rótulo + select nativo do design system. O `value` é aplicado depois que as opções existem: no
  *  JSX ele chegaria antes delas e o navegador ficaria com a primeira opção. */
-export function SelectField(props: { label: string; class?: string; children: JSX.Element } & JSX.SelectHTMLAttributes<HTMLSelectElement>) {
-  const [own, select] = splitProps(props, ['label', 'class', 'children', 'value']);
+export function SelectField(props: { label: string; hideLabel?: boolean; class?: string; children: JSX.Element } & JSX.SelectHTMLAttributes<HTMLSelectElement>) {
+  const [own, select] = splitProps(props, ['label', 'hideLabel', 'class', 'children', 'value']);
   let el!: HTMLSelectElement;
   const apply = () => (el.value = String(own.value ?? ''));
   createEffect(apply);
@@ -41,7 +41,7 @@ export function SelectField(props: { label: string; class?: string; children: JS
   });
   return (
     <label class={own.class ? `field ${own.class}` : 'field'}>
-      <span class="label">{own.label}</span>
+      <span class={own.hideLabel ? 'sr-only' : 'label'}>{own.label}</span>
       <span class="select">
         <select ref={el} {...select}>
           {own.children}

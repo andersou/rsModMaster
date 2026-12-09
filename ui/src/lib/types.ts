@@ -68,6 +68,11 @@ export interface ConvertResult<T> {
   error?: Msg;
 }
 
+export interface DecodedValue {
+  text: string;
+  number?: number;
+}
+
 export interface Request {
   slave: number;
   function: number;

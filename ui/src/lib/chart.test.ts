@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyChart, fillSample, freeSlot, laneValue, lastValue, MAX_ROWS, pushSample, resetColumn, smoothColumn } from './chart';
-import { buildRows, type Grid, parseNumber } from './registers';
+import { buildRows, createConverterTextParser, type Grid } from './registers';
+import type { DecodedValue } from './types';
 
 describe('histórico do gráfico', () => {
   it('grava amostras e começa série nova com lacunas no passado', () => {
@@ -85,16 +86,41 @@ describe('valor numérico das células', () => {
     expect(nums(grid({ values: [], valid: false }))).toEqual([undefined, undefined, undefined]);
   });
 
-  it('converter: só texto numérico vira número', () => {
-    const conv = (value: string) => nums(grid({ count: 1, values: [1], converters: { 0: 'c' }, sizes: { c: 1 }, converted: { 0: { value } } }))[0];
-    expect(conv('21.5')).toBe(21.5);
-    expect(conv('RUN|ALARM')).toBeUndefined();
-    expect(conv('')).toBeUndefined();
-    expect(parseNumber('1e+20')).toBe(1e20);
-    expect(parseNumber('inf')).toBeNull();
+  it('usa o número do Lua mesmo quando o texto seria lido como milhares', () => {
+    const conv = (value: DecodedValue) => nums(grid({ count: 1, values: [1], converters: { 0: 'c' }, sizes: { c: 1 }, converted: { 0: { value } } }))[0];
+    expect(conv({ text: '1.234', number: 1.234 })).toBe(1.234);
+    expect(conv({ text: '21,5' })).toBe(21.5);
+    expect(conv({ text: 'RUN|ALARM' })).toBeUndefined();
   });
 
   it('bobinas: 0 ou 1', () => {
     expect(nums(grid({ bits: true, values: [1, 0, 1] }))).toEqual([1, 0, 1]);
+  });
+});
+
+describe('separadores dos números que chegam como texto', () => {
+  it('respeita a ordem dos separadores do sistema e aceita decimais sem agrupamento', () => {
+    const pt = createConverterTextParser('pt-BR');
+    const en = createConverterTextParser('en-US');
+    expect(pt('1.234,56')).toBe(1234.56);
+    expect(en('1,234.56')).toBe(1234.56);
+    expect(pt('1.234')).toBe(1234);
+    expect(en('1.234')).toBe(1.234);
+    expect(pt('21.5')).toBe(21.5);
+    expect(en('21,5')).toBe(21.5);
+    expect(pt(' -1.234,5e-2 ')).toBe(-12.345);
+    expect(en('1e+20')).toBe(1e20);
+  });
+
+  it('respeita agrupamentos com espaços e de tamanhos diferentes', () => {
+    expect(createConverterTextParser('fr-FR')('1\u202f234,56')).toBe(1234.56);
+    expect(createConverterTextParser('hi-IN')('12,34,567.89')).toBe(1234567.89);
+  });
+
+  it('recusa texto, números não finitos e agrupamento malformado', () => {
+    const pt = createConverterTextParser('pt-BR');
+    for (const bad of ['', 'inf', '0xFF', '1e999', '21,5 °C', '12.34,56', '1,234.56', '1,2,3', '1.234,5.6']) {
+      expect(pt(bad)).toBeNull();
+    }
   });
 });

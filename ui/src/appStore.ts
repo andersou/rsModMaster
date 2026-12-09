@@ -15,6 +15,7 @@ import {
   clampQuantity,
   collectWrite,
   type Converted,
+  converterNumber,
   type Endian,
   editText,
   functionFromSetting,
@@ -25,7 +26,6 @@ import {
   hasFloat,
   startsInsideFloat,
   toEndian,
-  parseNumber,
   validateConverter,
   validateFormat,
 } from './lib/registers';
@@ -217,8 +217,7 @@ createEffect(
         let filled = false;
         for (const [i, item] of items.entries()) {
           if (!charted().has(item.address)) continue;
-          const value = results[i].value;
-          filled = fillSample(chart, at, item.address, value === undefined ? null : parseNumber(value)) || filled;
+          filled = fillSample(chart, at, item.address, converterNumber(results[i].value)) || filled;
         }
         if (filled) bumpChart();
       }

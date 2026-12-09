@@ -149,8 +149,8 @@ fn save_dialog(
 }
 
 #[tauri::command]
-fn serial_ports() -> Vec<String> {
-    modmaster_core::serial_ports()
+async fn serial_ports() -> Result<Vec<String>, Msg> {
+    blocking(modmaster_core::serial_ports).await
 }
 
 #[tauri::command]
@@ -333,7 +333,7 @@ const MAX_ITEMS: usize = 125;
 async fn convert_decode(
     state: State<'_, SharedConverters>,
     items: Vec<DecodeItem>,
-) -> Result<Vec<Converted<String>>, Msg> {
+) -> Result<Vec<Converted<convert::Decoded>>, Msg> {
     if items.len() > MAX_ITEMS {
         return Err(msg!("too_many_items", max = MAX_ITEMS));
     }

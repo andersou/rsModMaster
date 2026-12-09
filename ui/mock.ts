@@ -23,6 +23,8 @@ let packets = 0;
 // `mock.html?errors`: também os caminhos de erro (exceção Modbus a partir do endereço 100, converter
 // quebrado, porta TCP fechada, encode recusado), para o teste de fumaça
 const errors = location.search.includes('errors');
+const grouped = location.search.includes('grouped');
+const temperatureFormat = new Intl.NumberFormat(navigator.language, { useGrouping: grouped, minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const msg = (code: string, args: Record<string, string> = {}) => ({ code, args });
 const catalog = () => ({
   dir: '/opt/rsModMaster/converters',
@@ -42,7 +44,7 @@ mockIPC(async (cmd, args) => {
     return null;
   }
   if (cmd === 'converters' || cmd === 'save_converter' || cmd === 'delete_converter') return catalog();
-  if (cmd === 'serial_ports') return ['/dev/ttyUSB0', '/dev/ttyS0'];
+  if (cmd === 'serial_ports') return ['/dev/ttyS10', '/dev/ttyUSB0', '/dev/ttyS2', '/dev/ttyACM0'];
   if (cmd === 'ping') return { target: '127.0.0.1', success: true, output: '64 bytes from 127.0.0.1: icmp_seq=0 ttl=64 time=0.05 ms' };
   if (cmd === 'port_status') {
     if (errors) throw msg('port_closed', { target: '127.0.0.1:5020', err: 'Connection refused (os error 61)' });
@@ -71,10 +73,17 @@ return {
   end,
 }
 `;
-  if (cmd === 'convert_decode')
-    return (args as { items: { id: string; regs: number[] }[] }).items.map(({ id, regs }) => ({
-      value: id === 'uint32_abcd' ? String(regs[0] * 65536 + regs[1]) : (regs[0] / 10).toFixed(1),
-    }));
+  if (cmd === 'convert_decode') {
+    const request = args as { items: { id: string; regs: number[] }[] };
+    return request.items.map(({ id, regs }) => {
+      if (id !== 'uint32_abcd') {
+        const value = ((regs[0] << 16) >> 16) / 10;
+        return { value: { text: grouped ? temperatureFormat.format(value) : value.toFixed(1) } };
+      }
+      const number = regs[0] * 65536 + regs[1];
+      return { value: { text: String(number), number } };
+    });
+  }
   if (cmd === 'transaction') {
     const at = t0 + (packets + 1) * 300;
     await emit('core', [
@@ -86,7 +95,8 @@ return {
     if (req.values?.length) return { values: req.values, error: null, packets: ++packets, errors: 0, at };
     const k = ++packets;
     if (k === 30) await emit('log://log', { level: 4, message: 'Slow response from slave 1 (980 ms)' });
-    return { values: [0, 1, 2, 3, 0x4048, 0xf5c3, 6, 7, 8, Math.round(1000 + 800 * Math.sin(k / 3)), (k * 17) % 500, 11].map((v, i) => (i === 6 ? 236 + (k % 7) : v)), error: null, packets: k, errors: 0, at };
+    const temperature = (grouped ? 12345 : 236) + (k % 7);
+    return { values: [0, 1, 2, 3, 0x4048, 0xf5c3, temperature, 7, 8, Math.round(1000 + 800 * Math.sin(k / 3)), (k * 17) % 500, 11], error: null, packets: k, errors: 0, at };
   }
   return null;
 }, { shouldMockEvents: true });

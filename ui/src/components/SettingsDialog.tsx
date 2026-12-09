@@ -5,7 +5,7 @@ import { app } from '../appStore';
 import { updates } from '../updates';
 import { t, tk } from '../i18n';
 import { ENDIAN_LABELS } from '../lib/registers';
-import { splitSerialPortName, validIp, validPort } from '../lib/settings';
+import { sortSerialPorts, splitSerialPortName, validIp, validPort } from '../lib/settings';
 import type { Settings } from '../lib/types';
 import { Dialog } from './Dialog';
 import { Icon } from './Icon';
@@ -56,7 +56,7 @@ export function SettingsDialog() {
   /** porta digitada à mão ("Other…"), fora da lista detectada */
   const [customPort, setCustomPort] = createSignal(false);
   const open = () => app.dialog() === 'settings';
-  const refreshPorts = () => api.serialPorts().then(setPorts, () => setPorts([]));
+  const refreshPorts = () => api.serialPorts().then((ports) => setPorts(sortSerialPorts(ports)), () => setPorts([]));
   const reset = () => {
     setDraft(fromSettings());
     setCheckUpdates(updates.enabled());
@@ -64,7 +64,7 @@ export function SettingsDialog() {
     setTab(app.form.mode === 'TCP' ? 'tcp' : 'rtu');
     refreshPorts();
   };
-  const portMissing = () => !customPort() && !ports().includes(draft.serialPortName);
+  const manualPort = () => customPort() || !ports().includes(draft.serialPortName);
   const pickPort = (value: string) => {
     setCustomPort(value === OTHER);
     if (value !== OTHER) setDraft('serialPortName', value.slice(PORT_PREFIX.length));
@@ -100,30 +100,36 @@ export function SettingsDialog() {
         </div>
         <Show when={tab() === 'rtu'}>
           <div class="form-grid">
-            <div class="port-row">
-              <SelectField label={t('settings.serialPort')} class="grow" value={customPort() ? OTHER : PORT_PREFIX + draft.serialPortName} onChange={(e) => pickPort(e.currentTarget.value)}>
+            <div class="field-row">
+              <SelectField label={t('settings.serialPort')} class="grow" value={manualPort() ? OTHER : PORT_PREFIX + draft.serialPortName} onChange={(e) => pickPort(e.currentTarget.value)}>
                 <For each={ports()}>{(port) => <option value={PORT_PREFIX + port}>{port}</option>}</For>
-                <Show when={portMissing()}>
-                  <option value={PORT_PREFIX + draft.serialPortName}>{t('settings.notFound', { port: draft.serialPortName })}</option>
-                </Show>
                 <option value={OTHER}>{t('settings.other')}</option>
               </SelectField>
               <button class="btn outline square tall" type="button" title={t('settings.refreshPorts')} aria-label={t('settings.refreshPorts')} onClick={refreshPorts}>
                 <Icon name="refresh-cw" />
               </button>
             </div>
-            <Show when={customPort()}>
+            <Show when={manualPort()}>
               <TextField
                 label={t('settings.portName')}
                 placeholder={isWindows ? 'COM3' : '/dev/ttyUSB0'}
                 value={draft.serialPortName}
-                onInput={(e) => setDraft('serialPortName', e.currentTarget.value)}
+                onInput={(e) => {
+                  setCustomPort(true);
+                  setDraft('serialPortName', e.currentTarget.value);
+                }}
               />
             </Show>
-            <TextField label={t('settings.baud')} list="bauds" invalid={invalid.baud()} value={draft.baud} onInput={(e) => setDraft('baud', e.currentTarget.value)} />
-            <datalist id="bauds">
-              <For each={BAUDS}>{(baud) => <option value={baud} />}</For>
-            </datalist>
+            <div class="field-row">
+              <TextField label={t('settings.baud')} class="grow" inputmode="numeric" invalid={invalid.baud()} value={draft.baud} onInput={(e) => setDraft('baud', e.currentTarget.value)} />
+              <SelectField label={t('settings.baudPresets')} hideLabel class="baud-presets" value="" onChange={(e) => {
+                setDraft('baud', e.currentTarget.value);
+                e.currentTarget.value = '';
+              }}>
+                <option value="" disabled>{t('settings.baudPresets')}</option>
+                <For each={BAUDS}>{(baud) => <option value={baud}>{baud}</option>}</For>
+              </SelectField>
+            </div>
             <SelectField label={t('settings.dataBits')} value={draft.dataBits} onChange={(e) => setDraft('dataBits', e.currentTarget.value)}>
               <option value="7">7</option>
               <option value="8">8</option>

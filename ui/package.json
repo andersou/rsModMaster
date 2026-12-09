@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@internationalized/number": "3.6.10",
     "@shikijs/langs": "4.6.0",
     "@shikijs/themes": "4.6.0",
     "@solid-primitives/i18n": "2.2.1",

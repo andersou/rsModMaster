@@ -1,10 +1,10 @@
+import { NumberFormatter } from '@internationalized/number';
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { app } from '../appStore';
 import { laneValue, lastValue, smoothColumn, WINDOWS, type WindowKey } from '../lib/chart';
 import { t } from '../i18n';
-import { formatFloat } from '../lib/registers';
 import { localIso } from '../lib/time';
 import { theme } from '../theme';
 import { Icon } from './Icon';
@@ -18,6 +18,8 @@ interface Series {
 }
 
 const windowOptions = () => WINDOWS.map((w) => ({ value: w.value, label: w.value === 'all' ? t('chart.all') : w.label }));
+const chartDecimal = new NumberFormatter(navigator.language, { maximumSignificantDigits: 6 });
+const chartScientific = new NumberFormatter(navigator.language, { maximumSignificantDigits: 6, notation: 'scientific' });
 
 /** Valores dos registradores escolhidos (botão direito → Show in chart) ao longo do tempo, com o
  *  uPlot (canvas; estilos só via CSSOM, a CSP segue estrita). Uma série por registrador, na cor
@@ -97,7 +99,19 @@ export function ChartView() {
           axis,
           bits()
             ? { ...axis, size: 96, splits: () => series().map((_, i) => i + 0.4), values: (_u, splits) => splits.map((_, i) => series()[i]?.label ?? '') }
-            : { ...axis, size: 64 },
+            : {
+                ...axis,
+                size: (u, labels) => {
+                  if (!labels?.length) return 64;
+                  const { ctx } = u;
+                  ctx.save();
+                  ctx.font = axis.font;
+                  let width = 0;
+                  for (const label of labels) width = Math.max(width, ctx.measureText(label).width);
+                  ctx.restore();
+                  return Math.max(64, width + 20);
+                },
+              },
         ],
         series: [
           {},
@@ -191,7 +205,9 @@ export function ChartView() {
     const idx = cursor();
     const v = idx !== null && col ? col[idx] : lastValue(col);
     if (v === null || v === undefined) return '—';
-    return bits() ? String(v) : formatFloat(v);
+    if (bits()) return String(v);
+    const magnitude = Math.abs(v);
+    return (magnitude !== 0 && (magnitude < 1e-4 || magnitude >= 1e6) ? chartScientific : chartDecimal).format(v);
   };
   const cursorTime = () => {
     drawn();

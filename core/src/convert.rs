@@ -67,6 +67,13 @@ pub struct LoadError {
     pub message: Msg,
 }
 
+#[derive(Debug, Serialize)]
+pub struct Decoded {
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<f64>,
+}
+
 struct Item {
     info: Info,
     decode: Function,
@@ -312,8 +319,8 @@ impl Converters {
             .ok_or_else(|| msg!("converter_missing", id = id))
     }
 
-    /// Texto da célula a partir de exatamente `registers` valores.
-    pub fn decode(&self, id: &str, regs: &[u16]) -> Result<String, Msg> {
+    /// Texto da célula e, para um número Lua finito, seu valor sem formatação.
+    pub fn decode(&self, id: &str, regs: &[u16]) -> Result<Decoded, Msg> {
         let item = self.item(id)?;
         if regs.len() != item.info.registers {
             return Err(msg!(
@@ -329,13 +336,17 @@ impl Converters {
             .map_err(|err| message(&err))?;
         self.reset_budget();
         let value: Value = item.decode.call(table).map_err(|err| message(&err))?;
-        match value {
-            Value::String(_) | Value::Integer(_) | Value::Number(_) => {
-                let text = value.to_string().map_err(|err| message(&err))?;
-                Ok(truncate(&text))
-            }
-            other => Err(msg!("decode_type", got = other.type_name())),
-        }
+        let number = match value {
+            Value::Integer(n) => Some(n as f64),
+            Value::Number(n) => n.is_finite().then_some(n),
+            Value::String(_) => None,
+            other => return Err(msg!("decode_type", got = other.type_name())),
+        };
+        let text = value.to_string().map_err(|err| message(&err))?;
+        Ok(Decoded {
+            text: truncate(&text),
+            number,
+        })
     }
 
     /// Registradores a escrever a partir do texto digitado; conferidos aqui (quantidade e faixa).
@@ -453,7 +464,7 @@ mod tests {
                if string.dump then names[#names + 1] = 'string.dump' end
                return table.concat(names, ',')
              end }");
-        assert_eq!(c.decode("c", &[0]).unwrap(), "");
+        assert_eq!(c.decode("c", &[0]).unwrap().text, "");
     }
 
     #[test]
@@ -468,8 +479,8 @@ mod tests {
                 "return { decode = function() return tostring(helper) end }",
             ),
         ]);
-        assert_eq!(c.decode("a", &[0]).unwrap(), "from a");
-        assert_eq!(c.decode("b", &[0]).unwrap(), "nil");
+        assert_eq!(c.decode("a", &[0]).unwrap().text, "from a");
+        assert_eq!(c.decode("b", &[0]).unwrap().text, "nil");
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -497,7 +508,7 @@ mod tests {
                 .contains("instructions")
         );
         assert!(c.decode("mem", &[0]).unwrap_err().code.contains("memory"));
-        assert_eq!(c.decode("ok", &[21]).unwrap(), "42"); // a VM segue usável
+        assert_eq!(c.decode("ok", &[21]).unwrap().number, Some(42.0)); // a VM segue usável
         assert!(c.errors()[0].message.code.contains("instructions"));
         fs::remove_dir_all(dir).unwrap();
     }
@@ -505,7 +516,12 @@ mod tests {
     #[test]
     fn decode_accepts_strings_and_numbers_only() {
         let (c, dir) = with(&[
-            ("f.lua", "return { decode = function() return 1.5 end }"),
+            ("f.lua", "return { decode = function() return 1.234 end }"),
+            ("s.lua", "return { decode = function() return '1.234' end }"),
+            (
+                "inf.lua",
+                "return { decode = function() return math.huge end }",
+            ),
             ("n.lua", "return { decode = function() return nil end }"),
             (
                 "long.lua",
@@ -516,14 +532,19 @@ mod tests {
                 "return { registers = 2, decode = function(r) return r[1] + r[2] end }",
             ),
         ]);
-        assert_eq!(c.decode("f", &[0]).unwrap(), "1.5");
+        let numeric = c.decode("f", &[0]).unwrap();
+        let text = c.decode("s", &[0]).unwrap();
+        assert_eq!(numeric.text, text.text);
+        assert_eq!(numeric.number, Some(1.234));
+        assert_eq!(text.number, None);
+        assert_eq!(c.decode("inf", &[0]).unwrap().number, None);
         assert!(
             c.decode("n", &[0])
                 .unwrap_err()
                 .to_string()
                 .contains("got nil")
         );
-        assert_eq!(c.decode("long", &[0]).unwrap().len(), MAX_TEXT);
+        assert_eq!(c.decode("long", &[0]).unwrap().text.len(), MAX_TEXT);
         assert!(
             c.decode("two", &[1])
                 .unwrap_err()
@@ -603,17 +624,25 @@ mod tests {
         let refs: Vec<(&str, &str)> = files.iter().map(|(n, s)| (n.as_str(), *s)).collect();
         let (c, dir) = with(&refs);
         assert!(c.errors().is_empty(), "{:?}", c.errors());
-        assert_eq!(c.decode("int16_div10", &[0xFF9C]).unwrap(), "-10.0");
+        assert_eq!(c.decode("int16_div10", &[0xFF9C]).unwrap().text, "-10.0");
         assert_eq!(c.encode("int16_div10", "-10").unwrap(), [0xFF9C]);
-        assert_eq!(c.encode("int16_div10", "21.5").unwrap(), [215]);
-        assert_eq!(c.decode("uint32_abcd", &[0x0001, 0x0002]).unwrap(), "65538");
+        let decoded = c.decode("int16_div10", &[237]).unwrap();
+        assert_eq!(decoded.text, "23.7");
+        assert_eq!(c.encode("int16_div10", &decoded.text).unwrap(), [237]);
+        assert_eq!(
+            c.decode("uint32_abcd", &[0x0001, 0x0002]).unwrap().number,
+            Some(65538.0)
+        );
         assert_eq!(
             c.encode("uint32_abcd", "4294967295").unwrap(),
             [0xFFFF, 0xFFFF]
         );
         assert!(c.encode("uint32_abcd", "-1").is_err());
-        assert_eq!(c.decode("status_bits", &[0b0101]).unwrap(), "RUN|FAULT");
-        assert_eq!(c.decode("status_bits", &[0]).unwrap(), "IDLE");
+        assert_eq!(
+            c.decode("status_bits", &[0b0101]).unwrap().text,
+            "RUN|FAULT"
+        );
+        assert_eq!(c.decode("status_bits", &[0]).unwrap().text, "IDLE");
         assert!(
             !c.list()
                 .iter()

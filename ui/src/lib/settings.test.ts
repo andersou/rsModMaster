@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitSerialPortName, validIp, validPort } from './settings';
+import { sortSerialPorts, splitSerialPortName, validIp, validPort } from './settings';
 
 describe('configuração', () => {
   it('IP e porta', () => {
@@ -9,6 +9,12 @@ describe('configuração', () => {
     expect(validPort('502')).toBe(true);
     expect(validPort('0')).toBe(false);
     expect(validPort('65536')).toBe(false);
+  });
+
+  it('ordena portas da mesma família pelo número', () => {
+    expect(sortSerialPorts(['/dev/ttyS10', '/dev/ttyUSB10', '/dev/ttyS2', '/dev/ttyACM0', '/dev/ttyUSB2', '/dev/ttyS0']))
+      .toEqual(['/dev/ttyACM0', '/dev/ttyS0', '/dev/ttyS2', '/dev/ttyS10', '/dev/ttyUSB2', '/dev/ttyUSB10']);
+    expect(sortSerialPorts(['COM10', 'COM1', 'COM2'])).toEqual(['COM1', 'COM2', 'COM10']);
   });
 
   it('separa o nome da porta serial como o fModMaster', () => {

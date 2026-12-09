@@ -2,8 +2,9 @@
 // pares float de 32 bits nas 4 ordens de byte, a grade de 10 colunas e a leitura do que o usuário
 // digitou para escrever. Porte do registers.py do fModMaster.
 
+import { NumberFormatter, NumberParser } from '@internationalized/number';
 import { errorText, t, tk } from '../i18n';
-import type { Msg } from './types';
+import type { DecodedValue, Msg } from './types';
 
 /** `dec` = UInt16, `int` = Int16 (o sinal é do formato, não uma opção à parte). */
 export type Base = 'int' | 'dec' | 'bin' | 'hex' | 'float';
@@ -186,18 +187,44 @@ export interface Grid {
 }
 
 export interface Converted {
-  value?: string;
+  value?: DecodedValue;
   /** erro do core; traduzido ao montar a grade (acompanha a troca de idioma) */
   error?: Msg | string;
 }
 
-/** Número escrito por extenso (decimal, com expoente); `null` para texto vazio, `inf`, `nan` ou
- *  qualquer outra coisa. `Number('')` daria 0, por isso a regra explícita. */
-export function parseNumber(text: string): number | null {
-  const t = text.trim();
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t)) return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
+const dotDecimal = new NumberParser('en-US', { useGrouping: false });
+const commaDecimal = new NumberParser('pt-BR', { useGrouping: false });
+
+/** Um agrupamento de milhares válido no idioma do sistema tem precedência. */
+export function createConverterTextParser(locale: string) {
+  const parser = new NumberParser(locale);
+  const ungrouped = new NumberParser(locale, { useGrouping: false });
+  const formatter = new NumberFormatter(locale, { useGrouping: 'always' });
+  const decimal = formatter.formatToParts(1.1).find((part) => part.type === 'decimal')?.value ?? '.';
+  return (text: string): number | null => {
+    const input = text.trim();
+    const match = /^[+-]?([^e]+)(?:e[+-]?\d+)?$/i.exec(input);
+    if (!match) return null;
+    const mantissa = match[1];
+    if (parser.isValidPartialNumber(mantissa)) {
+      const [integer, fraction] = mantissa.split(decimal);
+      // NumberParser tira o agrupamento mesmo quando está fora da posição esperada.
+      if (ungrouped.isValidPartialNumber(mantissa) ||
+          ((fraction === undefined || ungrouped.isValidPartialNumber(fraction)) && formatter.format(parser.parse(integer)) === integer)) {
+        const value = parser.parse(input);
+        if (Number.isFinite(value)) return value;
+      }
+    }
+    if (!/^[+-]?(\d+[.,]?\d*|[.,]\d+)(e[+-]?\d+)?$/i.test(input)) return null;
+    const value = (input.includes(',') ? commaDecimal : dotDecimal).parse(input);
+    return Number.isFinite(value) ? value : null;
+  };
+}
+
+const parseConverterText = createConverterTextParser(globalThis.navigator?.language ?? 'en-US');
+
+export function converterNumber(value: DecodedValue | undefined): number | null {
+  return value === undefined ? null : (value.number ?? parseConverterText(value.text));
 }
 
 /** Maior converter possível (o máximo do FC 03). */
@@ -275,7 +302,7 @@ export function buildRows(grid: Grid): Row[] {
       else if (sizes[id] === undefined) error = t('errors.converter_missing', { id });
       else if (missing) text = '-';
       else if (result?.error !== undefined) error = errorText(result.error);
-      else if (result?.value !== undefined) text = result.value;
+      else if (result?.value !== undefined) text = result.value.text;
       const range = size > 1 ? `${tooltip} → ${address + size - 1}` : tooltip;
       used.set(address, {
         address,
@@ -289,7 +316,7 @@ export function buildRows(grid: Grid): Row[] {
         tooltip: `${range} · ${id}${error ? `\n${error}` : ''}`,
         converter: id,
         error: grid.valid ? error : undefined,
-        num: !error && result?.value !== undefined ? (parseNumber(result.value) ?? undefined) : undefined,
+        num: error ? undefined : (converterNumber(result?.value) ?? undefined),
       });
       for (let k = 1; k < size; k++) {
         const cell = continuation(address + k, 'dec', 0, t('registers.address', { address: address + k }), grid.values[i + k] !== undefined);

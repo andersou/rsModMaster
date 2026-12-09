@@ -8,6 +8,13 @@ export const validIp = (ip: string) => {
 
 export const validPort = (port: string) => /^\d{1,5}$/.test(port.trim()) && Number(port) >= 1 && Number(port) <= 65535;
 
+const serialPortOrder = new Intl.Collator(undefined, { numeric: true });
+
+/** Ordena nomes como ttyS2 e COM2 antes de ttyS10 e COM10. */
+export function sortSerialPorts(ports: string[]): string[] {
+  return ports.sort(serialPortOrder.compare);
+}
+
 /** `serialDev` e `serialPort` da sessão a partir do nome da porta (`/dev/ttyS0` -> `/dev/ttyS`, `1`),
  *  o inverso do `setSerialPort` do qModMaster. */
 export function splitSerialPortName(name: string): [string, string] {
