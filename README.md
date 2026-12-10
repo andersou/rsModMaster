@@ -43,6 +43,7 @@ Não há instalador: cada pacote traz o executável e a pasta `converters/` (os 
 | Windows x64 | `rsModMaster-windows-x64-<versão>.zip` | extraia e abra `rsmodmaster.exe` | WebView2 (já vem no Windows 10/11 atualizado) |
 | Linux x64 | `rsModMaster-linux-x64-<versão>.tar.gz` | extraia e rode `./rsmodmaster` | `libwebkit2gtk-4.1` (ex.: `apt install libwebkit2gtk-4.1-0`) |
 | macOS arm64 (Apple Silicon) | `rsModMaster-macos-arm64-<versão>.tar.gz` | extraia e rode `./rsmodmaster` | — |
+| macOS x64 (Intel) | `rsModMaster-macos-x64-<versão>.tar.gz` | extraia e rode `./rsmodmaster` | — |
 
 Os `.tar.gz` não têm uma pasta dentro; extraia numa pasta própria e mantenha `converters/` ao lado
 do executável:
@@ -425,8 +426,8 @@ Jobs de `.github/workflows/ci.yml`:
 |---|---|---|
 | `check` | todo push e PR | Vitest, tipos, `ui/dist`, fmt, clippy (`-D warnings`) e testes do workspace, no Rust estável mais recente |
 | `version` | push em `main`/`next` | calcula a próxima versão (semantic-release em dry-run) e a grava no `Cargo.toml`/`Cargo.lock` dos builds |
-| `build` | depois de `check` | executável + pasta `converters/` de Linux x64, macOS arm64 e Windows x64 (artefatos do workflow) |
-| `release` | quando há versão nova | tag `vX.Y.Z`, release no GitHub com os três pacotes e o commit da versão (`[skip ci]`) |
+| `build` | depois de `check` | executável + pasta `converters/` de Linux x64, macOS arm64, macOS x64 e Windows x64 (artefatos do workflow) |
+| `release` | quando há versão nova | tag `vX.Y.Z`, release no GitHub com os quatro pacotes e o commit da versão (`[skip ci]`) |
 
 No repositório, a versão do `Cargo.toml` é a da última tag (o commit de release a atualiza). A
 configuração está em `release.config.cjs` e usa só o `GITHUB_TOKEN` do workflow.

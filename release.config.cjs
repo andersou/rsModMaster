@@ -26,6 +26,7 @@ const release = [
       assets: [
         { path: 'release/rsModMaster-linux-x64.tar.gz', name: 'rsModMaster-linux-x64-${nextRelease.version}.tar.gz' },
         { path: 'release/rsModMaster-macos-arm64.tar.gz', name: 'rsModMaster-macos-arm64-${nextRelease.version}.tar.gz' },
+        { path: 'release/rsModMaster-macos-x64.tar.gz', name: 'rsModMaster-macos-x64-${nextRelease.version}.tar.gz' },
         { path: 'release/rsModMaster-windows-x64.zip', name: 'rsModMaster-windows-x64-${nextRelease.version}.zip' },
       ],
       // sem comentários em issues e PRs: o GITHUB_TOKEN do job só tem o necessário para a release

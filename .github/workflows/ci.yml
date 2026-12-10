@@ -98,12 +98,19 @@ jobs:
         include:
           - platform: linux
             runner: ubuntu-22.04 # glibc mais antiga: roda em mais distros
+            target: x86_64-unknown-linux-gnu
             archive: rsModMaster-linux-x64.tar.gz
-          - platform: macos
+          - platform: macos-arm64
             runner: macos-15 # macos-26 (arm64) ficou sem capacidade no GitHub
+            target: aarch64-apple-darwin
             archive: rsModMaster-macos-arm64.tar.gz
+          - platform: macos-x64
+            runner: macos-15
+            target: x86_64-apple-darwin
+            archive: rsModMaster-macos-x64.tar.gz
           - platform: windows
             runner: windows-latest
+            target: x86_64-pc-windows-msvc
             archive: rsModMaster-windows-x64.zip
     steps:
       - uses: actions/checkout@v7
@@ -125,16 +132,20 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $TAURI_LINUX_DEPS
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
       # o que o `tauri build` faria, sem o Tauri CLI
       - name: Build
-        run: cargo build --release --locked -p rsmodmaster --features tauri/custom-protocol
+        run: cargo build --release --locked -p rsmodmaster --features tauri/custom-protocol --target ${{ matrix.target }}
       # binário + converters/ (exemplos Lua, editáveis sem recompilar), como os plugins do garten-updater
       - name: Archive (Linux, macOS)
         if: runner.os != 'Windows'
         run: |
           mkdir -p out
-          cp target/release/rsmodmaster out/
+          cp target/${{ matrix.target }}/release/rsmodmaster out/
           cp -R core/converters out/converters
           tar -czf "${{ matrix.archive }}" -C out .
       - name: Archive (Windows)
@@ -142,7 +153,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item target/release/rsmodmaster.exe out/
+          Copy-Item target/${{ matrix.target }}/release/rsmodmaster.exe out/
           Copy-Item -Recurse core/converters out/converters
           Compress-Archive -Path out/* -DestinationPath "${{ matrix.archive }}"
       - uses: actions/upload-artifact@v7
@@ -152,7 +163,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  # Tag, release com os 3 binários e o commit da versão no Cargo.toml/Cargo.lock ([skip ci]).
+  # Tag, release com os 4 binários e o commit da versão no Cargo.toml/Cargo.lock ([skip ci]).
   release:
     name: Release
     needs: [version, build]
